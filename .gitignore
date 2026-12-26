@@ -42,3 +42,18 @@ terraform.rc
 # Optional: ignore plan files saved before destroying Terraform configuration
 # Uncomment the line below if you want to ignore planout files.
 # planout
+
+# --- Project-specific ---
+# The assessment brief must not be committed/redistributed
+Zenith_AI_DevOps_Home_Assessment_*.pdf
+
+# Lock files belong to root modules (envs/, examples/), not reusable modules
+modules/**/.terraform.lock.hcl
+
+# Binary plan files (human-readable plan output is committed under docs/plans/)
+*.tfplan
+tfplan
+
+# Local tooling
+.claude/settings.local.json
+.DS_Store
