@@ -2,6 +2,7 @@ resource "aws_iam_role" "assets_reader" {
   name               = "${var.env}-assets-reader"
   description        = "IRSA role: read-only access to the ${var.bucket_name} assets bucket."
   assume_role_policy = data.aws_iam_policy_document.irsa.json
+  tags               = var.tags
 }
 
 # Least privilege: read objects from *this* bucket only.

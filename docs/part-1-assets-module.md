@@ -30,6 +30,7 @@ doesn't validate gives an incomplete result.
 | 8 | No access logging | Audit (Trivy AWS-0089 LOW) | Mandatory `aws_s3_bucket_logging` to an env-owned log bucket |
 | 9 | Plain-HTTP requests allowed | Security (brief: "HTTPS everywhere") | Bucket policy denying `aws:SecureTransport = false` |
 | 10 | No `required_providers` / version pin | Silent drift | `versions.tf` pins Terraform `>= 1.7` and AWS `~> 6.0` |
+| 11 | No outputs, untyped/undocumented inputs, no tags | Module unusable by callers; bad input fails late | `outputs.tf`, input descriptions + validation, `tags` |
 
 ---
 
@@ -219,3 +220,24 @@ validations that reference another variable (`access_log_bucket` vs
 `bucket_name`; added in Terraform 1.9.0), and `hashicorp/aws ~> 6.0`, needed for
 `data.aws_region.region`. Lock files are committed in the *root* modules
 (`envs/*`, `examples/*`), not in this reusable module.
+
+## Bug 11 — Module interface: no outputs, no input validation, no tags
+
+**What it was.** Two bare `type = string` variables and no outputs.
+
+**What it caused.**
+- No `outputs`: a caller cannot get the role ARN, which the Kubernetes
+  ServiceAccount needs as its `eks.amazonaws.com/role-arn` annotation, so
+  the IRSA role is unusable from Part 2 without hard-coding ARNs.
+- An invalid bucket name or `env` only fails at **apply**, halfway through
+  creating resources.
+- No tags, so no cost allocation or ownership on the bucket, key, or role.
+
+**Fix.**
+- `outputs.tf`: `bucket_name`, `bucket_arn`, `kms_key_arn`,
+  `reader_role_arn`, `reader_role_name`.
+- Every input has a `description`. `bucket_name` is validated against S3
+  naming rules, `env` against a short slug (it becomes part of an IAM role
+  name, max 64 chars), and `oidc_provider_arn` against the ARN format.
+- A `tags` input applied to the bucket, key, and role. It is merged with
+  the provider's `default_tags`, which the environments set (Part 2).

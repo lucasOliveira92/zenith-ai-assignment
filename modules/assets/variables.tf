@@ -1,5 +1,28 @@
-variable "bucket_name" { type = string }
-variable "env" { type = string }
+variable "bucket_name" {
+  description = "Globally unique name of the assets bucket."
+  type        = string
+
+  validation {
+    # S3 general purpose bucket naming rules. Periods are excluded on purpose:
+    # AWS notes they break virtual-host-style addressing over HTTPS.
+    condition = (
+      can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.bucket_name))
+      && !anytrue([for p in ["xn--", "sthree-", "amzn-s3-demo-"] : startswith(var.bucket_name, p)])
+      && !anytrue([for x in ["-s3alias", "--ol-s3", "--x-s3", "--table-s3", "-an"] : endswith(var.bucket_name, x)])
+    )
+    error_message = "bucket_name must be a valid S3 bucket name: 3-63 chars of lowercase letters, digits and '-' (no periods), without reserved prefixes or suffixes."
+  }
+}
+
+variable "env" {
+  description = "Environment name; prefixes the IAM role name."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{1,15}$", var.env))
+    error_message = "env must be 2-16 chars of lowercase letters, digits and '-' (it becomes part of an IAM role name)."
+  }
+}
 
 variable "oidc_provider_arn" {
   description = "ARN of the EKS cluster's IAM OIDC provider used for IRSA."
@@ -72,4 +95,10 @@ variable "access_log_bucket" {
     condition     = var.access_log_bucket != var.bucket_name
     error_message = "access_log_bucket must be a different bucket from bucket_name."
   }
+}
+
+variable "tags" {
+  description = "Tags applied to all taggable resources (merged with provider default_tags)."
+  type        = map(string)
+  default     = {}
 }

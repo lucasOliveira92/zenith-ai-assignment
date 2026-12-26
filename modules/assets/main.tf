@@ -1,5 +1,6 @@
 resource "aws_s3_bucket" "assets" {
   bucket = var.bucket_name
+  tags   = var.tags
 }
 
 # Disable ACLs entirely: access is governed only by IAM + bucket policy.
@@ -30,6 +31,7 @@ resource "aws_kms_key" "assets" {
   description             = "SSE-KMS key for the ${var.bucket_name} assets bucket"
   enable_key_rotation     = true
   deletion_window_in_days = var.kms_deletion_window_in_days
+  tags                    = var.tags
 }
 
 resource "aws_kms_alias" "assets" {
