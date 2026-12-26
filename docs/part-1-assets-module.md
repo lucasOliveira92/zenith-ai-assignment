@@ -24,6 +24,7 @@ doesn't validate gives an incomplete result.
 | 2 | `data.aws_iam_policy_document.irsa` not declared in module scope | `terraform plan` fails | Author a trust policy scoped by `sub` + `aud` |
 | 3 | `acl = "public-read"` on a bucket meant to be private | Security (Trivy AWS-0092 HIGH); also a latent apply failure | Remove ACL; `BucketOwnerEnforced` ownership controls |
 | 4 | No S3 public access block | Security (Trivy AWS-0086/0087/0091/0093 HIGH, 0094 LOW) | `aws_s3_bucket_public_access_block`, all four flags `true` |
+| 5 | Reader policy grants `s3:*` on `*` | Silent misconfiguration + security (Trivy AWS-0345 HIGH, masked by Bug 1) | `s3:ListBucket` on the bucket, `s3:GetObject` on `bucket/*` |
 
 ---
 
@@ -121,3 +122,36 @@ exposing the data. Trivy: `AWS-0086`, `0087`, `0091`, `0093` (HIGH), `0094`
 all `true`. Account-level BPA should also be on (an account baseline concern,
 noted in SECURITY.md), but the bucket-level block keeps this module safe
 regardless of account state.
+
+## Bug 5 — "Reader" role has `s3:*` on `*` (silent misconfiguration / security)
+
+**What it was.**
+
+```hcl
+Statement = [{ Effect = "Allow", Action = "s3:*", Resource = "*" }]
+```
+
+**What it caused.** It plans and applies without a single error or warning,
+which is what makes it dangerous. A role named `assets-reader` could instead:
+
+- write, overwrite, or delete objects in **every bucket in the account**
+  (Terraform state, backups, logs, other tenants' data);
+- change bucket policies or ACLs, or delete public access blocks, which
+  undoes Bugs 3 and 4 from inside the cluster;
+- delete buckets.
+
+Because IRSA hands these credentials to a pod, any RCE in that workload
+becomes account-wide S3 compromise. Trivy: `AWS-0345 (HIGH)`. It is only
+detected once Bug 1 is fixed (see Approach).
+
+**Fix.** The policy is now an `aws_iam_policy_document`, written as HCL
+instead of hand-built JSON, with two statements:
+
+| Action | Resource | Why |
+|---|---|---|
+| `s3:ListBucket` | `arn:aws:s3:::<bucket>` | Lets the app tell 404 from 403 and list asset prefixes. It is a *bucket*-level action, so it needs the bucket ARN. |
+| `s3:GetObject` | `arn:aws:s3:::<bucket>/*` | Read objects. It is an *object*-level action, so it needs the `/*` ARN. |
+
+A common mistake is putting both actions on the same ARN, so they silently
+don't apply. The policy also got an explicit `name` (it previously relied on
+a random suffix), and the role got a `description`.
