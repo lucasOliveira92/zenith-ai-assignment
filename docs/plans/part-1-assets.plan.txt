@@ -1,7 +1,13 @@
-module.assets.data.aws_region.current: Reading...
+module.assets.data.aws_partition.current: Reading...
 module.assets.data.aws_iam_policy_document.irsa: Reading...
+module.assets.data.aws_region.current: Reading...
+module.assets.data.aws_partition.current: Read complete after 0s [id=aws]
 module.assets.data.aws_region.current: Read complete after 0s [id=eu-west-1]
 module.assets.data.aws_iam_policy_document.irsa: Read complete after 0s [id=4204215288]
+module.assets.data.aws_iam_policy_document.assets_read: Reading...
+module.assets.data.aws_iam_policy_document.assets_bucket: Reading...
+module.assets.data.aws_iam_policy_document.assets_read: Read complete after 0s [id=4093768577]
+module.assets.data.aws_iam_policy_document.assets_bucket: Read complete after 0s [id=1515061374]
 
 Terraform used the selected providers to generate the following execution
 plan. Resource actions are indicated with the following symbols:
@@ -10,94 +16,13 @@ plan. Resource actions are indicated with the following symbols:
 
 Terraform will perform the following actions:
 
-  # module.assets.data.aws_iam_policy_document.assets_bucket will be read during apply
+  # module.assets.data.aws_iam_policy_document.assets_kms will be read during apply
   # (config refers to values not yet known)
- <= data "aws_iam_policy_document" "assets_bucket" {
+ <= data "aws_iam_policy_document" "assets_kms" {
       + id            = (known after apply)
       + json          = (known after apply)
       + minified_json = (known after apply)
 
-      + statement {
-          + actions   = [
-              + "s3:*",
-            ]
-          + effect    = "Deny"
-          + resources = [
-              + (known after apply),
-              + (known after apply),
-            ]
-          + sid       = "DenyInsecureTransport"
-
-          + condition {
-              + test     = "Bool"
-              + values   = [
-                  + "false",
-                ]
-              + variable = "aws:SecureTransport"
-            }
-
-          + principals {
-              + identifiers = [
-                  + "*",
-                ]
-              + type        = "*"
-            }
-        }
-      + statement {
-          + actions   = [
-              + "s3:*",
-            ]
-          + effect    = "Deny"
-          + resources = [
-              + (known after apply),
-              + (known after apply),
-            ]
-          + sid       = "DenyOutdatedTls"
-
-          + condition {
-              + test     = "NumericLessThan"
-              + values   = [
-                  + "1.2",
-                ]
-              + variable = "s3:TlsVersion"
-            }
-
-          + principals {
-              + identifiers = [
-                  + "*",
-                ]
-              + type        = "*"
-            }
-        }
-    }
-
-  # module.assets.data.aws_iam_policy_document.assets_read will be read during apply
-  # (config refers to values not yet known)
- <= data "aws_iam_policy_document" "assets_read" {
-      + id            = (known after apply)
-      + json          = (known after apply)
-      + minified_json = (known after apply)
-
-      + statement {
-          + actions   = [
-              + "s3:ListBucket",
-            ]
-          + effect    = "Allow"
-          + resources = [
-              + (known after apply),
-            ]
-          + sid       = "ListAssetsBucket"
-        }
-      + statement {
-          + actions   = [
-              + "s3:GetObject",
-            ]
-          + effect    = "Allow"
-          + resources = [
-              + (known after apply),
-            ]
-          + sid       = "ReadAssetObjects"
-        }
       + statement {
           + actions   = [
               + "kms:Decrypt",
@@ -165,12 +90,39 @@ Terraform will perform the following actions:
       + inline_policy (known after apply)
     }
 
+  # module.assets.aws_iam_role_policy.assets_kms will be created
+  + resource "aws_iam_role_policy" "assets_kms" {
+      + id          = (known after apply)
+      + name        = "assets-kms-decrypt"
+      + name_prefix = (known after apply)
+      + policy      = (known after apply)
+      + role        = (known after apply)
+    }
+
   # module.assets.aws_iam_role_policy.assets_read will be created
   + resource "aws_iam_role_policy" "assets_read" {
       + id          = (known after apply)
       + name        = "assets-read"
       + name_prefix = (known after apply)
-      + policy      = (known after apply)
+      + policy      = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action   = "s3:ListBucket"
+                      + Effect   = "Allow"
+                      + Resource = "arn:aws:s3:::zenith-staging-assets-example"
+                      + Sid      = "ListAssetsBucket"
+                    },
+                  + {
+                      + Action   = "s3:GetObject"
+                      + Effect   = "Allow"
+                      + Resource = "arn:aws:s3:::zenith-staging-assets-example/*"
+                      + Sid      = "ReadAssetObjects"
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
       + role        = (known after apply)
     }
 
@@ -312,7 +264,43 @@ Terraform will perform the following actions:
   + resource "aws_s3_bucket_policy" "assets" {
       + bucket = (known after apply)
       + id     = (known after apply)
-      + policy = (known after apply)
+      + policy = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action    = "s3:*"
+                      + Condition = {
+                          + Bool = {
+                              + "aws:SecureTransport" = "false"
+                            }
+                        }
+                      + Effect    = "Deny"
+                      + Principal = "*"
+                      + Resource  = [
+                          + "arn:aws:s3:::zenith-staging-assets-example/*",
+                          + "arn:aws:s3:::zenith-staging-assets-example",
+                        ]
+                      + Sid       = "DenyInsecureTransport"
+                    },
+                  + {
+                      + Action    = "s3:*"
+                      + Condition = {
+                          + NumericLessThan = {
+                              + "s3:TlsVersion" = "1.2"
+                            }
+                        }
+                      + Effect    = "Deny"
+                      + Principal = "*"
+                      + Resource  = [
+                          + "arn:aws:s3:::zenith-staging-assets-example/*",
+                          + "arn:aws:s3:::zenith-staging-assets-example",
+                        ]
+                      + Sid       = "DenyOutdatedTls"
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
       + region = "eu-west-1"
     }
 
@@ -356,7 +344,7 @@ Terraform will perform the following actions:
         }
     }
 
-Plan: 12 to add, 0 to change, 0 to destroy.
+Plan: 13 to add, 0 to change, 0 to destroy.
 
 Changes to Outputs:
   + bucket_name     = (known after apply)

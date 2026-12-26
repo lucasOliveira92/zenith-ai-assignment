@@ -24,12 +24,40 @@ doesn't validate gives an incomplete result.
 output: [`docs/plans/part-1-assets.plan.txt`](plans/part-1-assets.plan.txt).
 
 ```text
-Plan: 12 to add, 0 to change, 0 to destroy.
+Plan: 13 to add, 0 to change, 0 to destroy.
 ```
 
-The two policy documents (reader policy, bucket policy) show as "read during
-apply" because they reference the bucket ARN, which only exists after
-creation. Their content is checked by `terraform test` instead (see Tests).
+The S3 read policy and the TLS bucket policy are rendered in full in the
+plan. Only the KMS decrypt policy shows as "read during apply": it
+references the key ARN, which contains an ID generated at creation.
+
+The module builds the bucket ARN from the name
+(`arn:<partition>:s3:::<bucket_name>`) instead of reading
+`aws_s3_bucket.assets.arn`. Terraform reads a data source during apply when
+it references a resource that is being created, so with the resource ARN both
+policies were hidden from the plan and could not be checked by plan-only
+tests.
+
+## Tests
+
+`modules/assets/tests/assets.tftest.hcl` runs 9 plan-only checks (`terraform
+test`, placeholder credentials, no AWS account):
+
+| Run | Guards against |
+|---|---|
+| `bucket_is_private` | Bugs 3–4: ACLs disabled, all four public access block flags on |
+| `reader_policy_is_least_privilege` | Bug 5: S3 policy grants exactly `s3:ListBucket` + `s3:GetObject`, no `Resource = "*"` |
+| `irsa_trust_is_scoped` | Bug 2: `sub` pinned to the service account, `aud` to STS |
+| `encrypted_with_kms` | Bug 6: SSE-KMS default encryption, key rotation on |
+| `tls_enforced` | Bug 9: bucket policy denies plain HTTP and TLS < 1.2 |
+| `rejects_*` (4 runs) | Input validation: dotted or reserved bucket names, log bucket equal to the assets bucket, invalid namespace |
+
+Checked by reintroducing `s3:*` and `block_public_policy = false`: the
+matching runs fail.
+
+```sh
+cd modules/assets && terraform init && terraform test
+```
 
 ## Summary
 
@@ -196,6 +224,7 @@ instead of hand-built JSON, with two statements:
 |---|---|---|
 | `s3:ListBucket` | `arn:aws:s3:::<bucket>` | List objects. Without it, a missing object returns `403` instead of `404` ([GetObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). |
 | `s3:GetObject` | `arn:aws:s3:::<bucket>/*` | Read objects. |
+| `kms:Decrypt` (separate `assets-kms-decrypt` policy) | the bucket's KMS key | Needed to read SSE-KMS objects (see Bug 6). |
 
 `ListBucket` is a bucket operation and `GetObject` an object operation, and
 the `Resource` must match: the bucket ARN for the first, the object ARN for
