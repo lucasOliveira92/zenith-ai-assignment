@@ -6,10 +6,11 @@ verbatim in commit `46e75ff`; each fix below landed in its own commit.
 
 ## Approach
 
-1. Fix what blocks `terraform validate` / `plan` (Bugs 1–2).
-2. Run `trivy config` on the now-valid module, then fix its findings plus
-   anything found by manual review.
-3. Re-run Trivy until it's clean.
+1. **Plan blockers:** fix what breaks `terraform validate` / `plan`
+   (Bugs 1–2).
+2. **Trivy findings:** run `trivy config` on the now-valid module and fix
+   every finding (Bugs 3–8). Re-run until it's clean.
+3. **Manual review:** issues no tool flagged (Bugs 9–11).
 
 **Why this order:** Trivy on the original code reports 9 findings. With only
 the role reference fixed, it reports 10. The `s3:*` policy (`AWS-0345`) is
@@ -18,23 +19,37 @@ doesn't validate gives an incomplete result.
 
 ## Summary
 
-| # | Bug | Category | Fix |
+### A. Plan blockers (found by `terraform validate`)
+
+| # | Bug | Impact | Fix |
+|---|-----|--------|-----|
+| 1 | Reference to undeclared resource `aws_iam_role.reader` | `plan` fails | Reference `aws_iam_role.assets_reader` |
+| 2 | `data.aws_iam_policy_document.irsa` not declared in module scope | `plan` fails | Trust policy scoped by `sub` + `aud` |
+
+### B. Trivy findings (found by `trivy config`)
+
+| # | Bug | Trivy ID | Fix |
 |---|-----|----------|-----|
-| 1 | Reference to undeclared resource `aws_iam_role.reader` | `terraform plan` fails | Reference `aws_iam_role.assets_reader` |
-| 2 | `data.aws_iam_policy_document.irsa` not declared in module scope | `terraform plan` fails | Author a trust policy scoped by `sub` + `aud` |
-| 3 | `acl = "public-read"` on a bucket meant to be private | Security (Trivy AWS-0092 HIGH); also a latent apply failure | Remove ACL; `BucketOwnerEnforced` ownership controls |
-| 4 | No S3 public access block | Security (Trivy AWS-0086/0087/0091/0093 HIGH, 0094 LOW) | `aws_s3_bucket_public_access_block`, all four flags `true` |
-| 5 | Reader policy grants `s3:*` on `*` | Silent misconfiguration + security (Trivy AWS-0345 HIGH, masked by Bug 1) | `s3:ListBucket` on the bucket, `s3:GetObject` on `bucket/*` |
-| 6 | No encryption with a customer-managed key | Security (Trivy AWS-0132 HIGH) | SSE-KMS with a rotating CMK + S3 Bucket Key; `kms:Decrypt` via S3 only for the reader |
-| 7 | No versioning | Resilience (Trivy AWS-0090 MEDIUM) | Versioning + lifecycle (expire noncurrent, abort stale MPU) |
-| 8 | No access logging | Audit (Trivy AWS-0089 LOW) | Mandatory `aws_s3_bucket_logging` to an env-owned log bucket |
-| 9 | Plain-HTTP requests allowed | Security (brief: "HTTPS everywhere") | Bucket policy denying `aws:SecureTransport = false` |
-| 10 | No `required_providers` / version pin | Silent drift | `versions.tf` pins Terraform `>= 1.7` and AWS `~> 6.0` |
-| 11 | No outputs, untyped/undocumented inputs, no tags | Module unusable by callers; bad input fails late | `outputs.tf`, input descriptions + validation, `tags` |
+| 3 | `acl = "public-read"` on a bucket meant to be private | AWS-0092 (HIGH) | Remove ACL; `BucketOwnerEnforced` ownership controls |
+| 4 | No S3 public access block | AWS-0086/0087/0091/0093 (HIGH), 0094 (LOW) | Public access block, all four flags `true` |
+| 5 | Reader policy grants `s3:*` on `*` (the silent misconfiguration) | AWS-0345 (HIGH) | `s3:ListBucket` on the bucket, `s3:GetObject` on `bucket/*` |
+| 6 | No encryption with a customer-managed key | AWS-0132 (HIGH) | SSE-KMS with a rotating CMK; `kms:Decrypt` via S3 only for the reader |
+| 7 | No versioning | AWS-0090 (MEDIUM) | Versioning + lifecycle (expire noncurrent, abort stale MPU) |
+| 8 | No access logging | AWS-0089 (LOW) | Mandatory `aws_s3_bucket_logging` to an env-owned log bucket |
+
+### C. Found by manual review (not flagged by Trivy)
+
+| # | Bug | Impact | Fix |
+|---|-----|--------|-----|
+| 9 | Plain-HTTP requests allowed | Breaks "HTTPS everywhere" | Bucket policy denying `aws:SecureTransport = false` |
+| 10 | No `required_providers` / version pin | Silent provider drift | `versions.tf`: Terraform `>= 1.9`, AWS `~> 6.0` |
+| 11 | No outputs, undocumented inputs, no tags | Module unusable by callers; bad input fails late | `outputs.tf`, input descriptions + validation, `tags` |
 
 ---
 
-## Bug 1 — Reference to an undeclared resource (plan fails)
+# A. Plan blockers
+
+## Bug 1 — Reference to an undeclared resource
 
 **What it was.** `aws_iam_role_policy.assets_read` attached itself to
 `aws_iam_role.reader.id`, but the role is declared as
@@ -58,7 +73,7 @@ resource's name is its address in state: renaming it would make Terraform
 destroy and recreate the role on an existing deployment (unless paired with
 a `moved {}` block).
 
-## Bug 2 — IRSA trust-policy data source not in module scope (plan fails)
+## Bug 2 — IRSA trust-policy data source not in module scope
 
 **What it was.** `assume_role_policy = data.aws_iam_policy_document.irsa.json`
 references a data source that does not exist in the module.
@@ -93,7 +108,9 @@ All three inputs are validated (ARN format; Kubernetes naming rules for the
 namespace and service account), so a typo fails at plan time instead of
 producing a role nothing can assume.
 
-## Bug 3 — Public-read ACL on a "private" bucket (security)
+# B. Trivy findings
+
+## Bug 3 — Public-read ACL on a "private" bucket
 
 **What it was.** `acl = "public-read"` on `aws_s3_bucket.assets`.
 
@@ -114,7 +131,7 @@ producing a role nothing can assume.
 only by IAM and bucket policy. Stating the default explicitly prevents drift
 and documents intent.
 
-## Bug 4 — No public access block (security)
+## Bug 4 — No public access block
 
 **What it was.** No `aws_s3_bucket_public_access_block`.
 
@@ -129,7 +146,7 @@ all `true`. Account-level BPA should also be on (an account baseline concern,
 noted in SECURITY.md), but the bucket-level block keeps this module safe
 regardless of account state.
 
-## Bug 5 — "Reader" role has `s3:*` on `*` (silent misconfiguration / security)
+## Bug 5 — "Reader" role has `s3:*` on `*`
 
 **What it was.**
 
@@ -162,18 +179,17 @@ A common mistake is putting both actions on the same ARN, so they silently
 don't apply. The policy also got an explicit `name` (it previously relied on
 a random suffix), and the role got a `description`.
 
-## Bugs 6–9 — Missing data-protection baseline (security / resilience)
+## Bug 6 — No customer-managed encryption key
 
-None of these break a plan, but every one is a finding a scanner or auditor
-would raise against a bucket holding a multi-tenant platform's assets.
+**What it was / caused.** S3 encrypts with SSE-S3 by default, but that key
+cannot be scoped, audited per principal, or revoked. Trivy: `AWS-0132`
+(HIGH).
 
-**6. No CMK encryption (Trivy `AWS-0132`, HIGH).** S3 now encrypts with
-SSE-S3 by default, but that key cannot be scoped, audited per principal, or
-revoked. *Fix:* a dedicated `aws_kms_key` with `enable_key_rotation = true`
-and an alias, used as the bucket's default SSE-KMS key with
-`bucket_key_enabled = true`, which cuts KMS request cost for read-heavy
-asset traffic by ~99%. Because objects are now KMS-encrypted, the reader
-role got `kms:Decrypt` on **this key only**, conditioned on
+**Fix.** A dedicated `aws_kms_key` with `enable_key_rotation = true` and an
+alias, used as the bucket's default SSE-KMS key with
+`bucket_key_enabled = true`, which cuts KMS request cost for read-heavy asset
+traffic by ~99%. Because objects are now KMS-encrypted, the reader role got
+`kms:Decrypt` on **this key only**, conditioned on
 `kms:ViaService = s3.<region>.amazonaws.com`, so the pod cannot use the key
 to decrypt arbitrary ciphertext outside S3.
 
@@ -188,29 +204,43 @@ deleting the key makes all objects unreadable, which is why the deletion
 window defaults to the 30-day maximum. Keeping SSE-S3 and suppressing Trivy
 `AWS-0132` with a written justification would also have been a valid choice.
 
-**7. No versioning (Trivy `AWS-0090`, MEDIUM).** An accidental overwrite or
-a bad asset deploy was unrecoverable. *Fix:* versioning enabled, plus a
-lifecycle rule that expires noncurrent versions after
-`noncurrent_version_retention_days` (default 30) and aborts incomplete
-multipart uploads after 7 days, so versioning can't silently grow the bill.
+## Bug 7 — No versioning
 
-**8. No access logging (Trivy `AWS-0089`, LOW).** There was no audit trail of
-who read what. *Fix:* `aws_s3_bucket_logging` is **mandatory**: the module
-requires `access_log_bucket`, which is owned at the environment level and
-shared across buckets. I first made it optional (`count` on a nullable
-variable), but an asset bucket in a multi-tenant platform shouldn't be able
-to opt out of an audit trail, and a required input beats a scanner
-suppression. The input is validated: it must be a valid S3 bucket name and a
-different bucket from `bucket_name`.
+**What it was / caused.** An accidental overwrite or a bad asset deploy was
+unrecoverable. Trivy: `AWS-0090` (MEDIUM).
 
-**9. Plain HTTP allowed.** Nothing stopped `http://` S3 requests, and the
-platform baseline is "HTTPS everywhere". *Fix:* a bucket policy with a
-`Deny` on `s3:*` when `aws:SecureTransport = false`. It `depends_on` the
-public access block to avoid the known race between PAB and policy
-application. (A `Deny` with `Principal: *` is not a "public" policy, so it
-coexists with `block_public_policy`.)
+**Fix.** Versioning enabled, plus a lifecycle rule that expires noncurrent
+versions after `noncurrent_version_retention_days` (default 30) and aborts
+incomplete multipart uploads after 7 days, so versioning can't silently grow
+the bill.
 
-## Bug 10 — No provider version constraints (silent drift)
+## Bug 8 — No access logging
+
+**What it was / caused.** There was no audit trail of who read what. Trivy:
+`AWS-0089` (LOW).
+
+**Fix.** `aws_s3_bucket_logging` is **mandatory**: the module requires
+`access_log_bucket`, which is owned at the environment level and shared
+across buckets. I first made it optional (`count` on a nullable variable),
+but an asset bucket in a multi-tenant platform shouldn't be able to opt out
+of an audit trail, and a required input beats a scanner suppression. The
+input is validated: it must be a valid S3 bucket name and a different bucket
+from `bucket_name`.
+
+# C. Found by manual review
+
+## Bug 9 — Plain HTTP allowed
+
+**What it was / caused.** Nothing stopped `http://` S3 requests, and the
+platform baseline is "HTTPS everywhere".
+
+**Fix.** A bucket policy with a `Deny` on `s3:*` when
+`aws:SecureTransport = false`. It `depends_on` the public access block to
+avoid the known race between PAB and policy application. (A `Deny` with
+`Principal: *` is not a "public" policy, so it coexists with
+`block_public_policy`.)
+
+## Bug 10 — No provider version constraints
 
 The original had no `terraform {}` block, so `init` would accept any AWS
 provider major version, including future ones with breaking schema changes
