@@ -19,7 +19,25 @@ data "aws_iam_policy_document" "assets_read" {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.assets.arn}/*"]
   }
+
+  # Objects are SSE-KMS encrypted: GetObject needs kms:Decrypt on the key.
+  # kms:ViaService restricts use of the key to requests made through S3,
+  # so the credentials can't be used to decrypt arbitrary ciphertext.
+  statement {
+    sid       = "DecryptAssetObjectsViaS3"
+    effect    = "Allow"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.assets.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["s3.${data.aws_region.current.region}.amazonaws.com"]
+    }
+  }
 }
+
+data "aws_region" "current" {}
 
 resource "aws_iam_role_policy" "assets_read" {
   name   = "assets-read"

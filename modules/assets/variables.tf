@@ -30,3 +30,46 @@ variable "service_account_name" {
     error_message = "service_account_name must be a valid Kubernetes name (DNS-1123 subdomain)."
   }
 }
+
+variable "kms_deletion_window_in_days" {
+  description = "Waiting period before the bucket's KMS key is deleted after destroy."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.kms_deletion_window_in_days >= 7 && var.kms_deletion_window_in_days <= 30
+    error_message = "kms_deletion_window_in_days must be between 7 and 30."
+  }
+}
+
+variable "noncurrent_version_retention_days" {
+  description = "Days to keep noncurrent object versions before expiry."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.noncurrent_version_retention_days >= 1 && floor(var.noncurrent_version_retention_days) == var.noncurrent_version_retention_days
+    error_message = "noncurrent_version_retention_days must be a whole number >= 1."
+  }
+}
+
+variable "access_log_bucket" {
+  description = "Name of an existing bucket that receives S3 server access logs (required: audit trail for asset reads)."
+  type        = string
+
+  validation {
+    # S3 general purpose bucket naming rules. Periods are excluded on purpose:
+    # AWS notes they break virtual-host-style addressing over HTTPS.
+    condition = (
+      can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.access_log_bucket))
+      && !anytrue([for p in ["xn--", "sthree-", "amzn-s3-demo-"] : startswith(var.access_log_bucket, p)])
+      && !anytrue([for x in ["-s3alias", "--ol-s3", "--x-s3", "--table-s3", "-an"] : endswith(var.access_log_bucket, x)])
+    )
+    error_message = "access_log_bucket must be a valid S3 bucket name: 3-63 chars of lowercase letters, digits and '-' (no periods), without reserved prefixes or suffixes."
+  }
+
+  validation {
+    condition     = var.access_log_bucket != var.bucket_name
+    error_message = "access_log_bucket must be a different bucket from bucket_name."
+  }
+}

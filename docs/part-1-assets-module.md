@@ -25,6 +25,11 @@ doesn't validate gives an incomplete result.
 | 3 | `acl = "public-read"` on a bucket meant to be private | Security (Trivy AWS-0092 HIGH); also a latent apply failure | Remove ACL; `BucketOwnerEnforced` ownership controls |
 | 4 | No S3 public access block | Security (Trivy AWS-0086/0087/0091/0093 HIGH, 0094 LOW) | `aws_s3_bucket_public_access_block`, all four flags `true` |
 | 5 | Reader policy grants `s3:*` on `*` | Silent misconfiguration + security (Trivy AWS-0345 HIGH, masked by Bug 1) | `s3:ListBucket` on the bucket, `s3:GetObject` on `bucket/*` |
+| 6 | No encryption with a customer-managed key | Security (Trivy AWS-0132 HIGH) | SSE-KMS with a rotating CMK + S3 Bucket Key; `kms:Decrypt` via S3 only for the reader |
+| 7 | No versioning | Resilience (Trivy AWS-0090 MEDIUM) | Versioning + lifecycle (expire noncurrent, abort stale MPU) |
+| 8 | No access logging | Audit (Trivy AWS-0089 LOW) | Mandatory `aws_s3_bucket_logging` to an env-owned log bucket |
+| 9 | Plain-HTTP requests allowed | Security (brief: "HTTPS everywhere") | Bucket policy denying `aws:SecureTransport = false` |
+| 10 | No `required_providers` / version pin | Silent drift | `versions.tf` pins Terraform `>= 1.7` and AWS `~> 6.0` |
 
 ---
 
@@ -155,3 +160,62 @@ instead of hand-built JSON, with two statements:
 A common mistake is putting both actions on the same ARN, so they silently
 don't apply. The policy also got an explicit `name` (it previously relied on
 a random suffix), and the role got a `description`.
+
+## Bugs 6–9 — Missing data-protection baseline (security / resilience)
+
+None of these break a plan, but every one is a finding a scanner or auditor
+would raise against a bucket holding a multi-tenant platform's assets.
+
+**6. No CMK encryption (Trivy `AWS-0132`, HIGH).** S3 now encrypts with
+SSE-S3 by default, but that key cannot be scoped, audited per principal, or
+revoked. *Fix:* a dedicated `aws_kms_key` with `enable_key_rotation = true`
+and an alias, used as the bucket's default SSE-KMS key with
+`bucket_key_enabled = true`, which cuts KMS request cost for read-heavy
+asset traffic by ~99%. Because objects are now KMS-encrypted, the reader
+role got `kms:Decrypt` on **this key only**, conditioned on
+`kms:ViaService = s3.<region>.amazonaws.com`, so the pod cannot use the key
+to decrypt arbitrary ciphertext outside S3.
+
+**Trade-off.** For an assets bucket, S3's default encryption (SSE-S3) would
+be enough: no key to manage, no KMS permissions, no KMS cost. I chose a
+customer-managed key deliberately for this exercise, to work through the full
+setup: key, rotation, bucket default encryption, Bucket Keys, and the
+matching `kms:Decrypt` on the reader role. The cost of that choice: KMS
+charges apply ([AWS KMS pricing](https://aws.amazon.com/kms/pricing/)),
+every reader needs `kms:Decrypt` and every writer `kms:GenerateDataKey`, and
+deleting the key makes all objects unreadable, which is why the deletion
+window defaults to the 30-day maximum. Keeping SSE-S3 and suppressing Trivy
+`AWS-0132` with a written justification would also have been a valid choice.
+
+**7. No versioning (Trivy `AWS-0090`, MEDIUM).** An accidental overwrite or
+a bad asset deploy was unrecoverable. *Fix:* versioning enabled, plus a
+lifecycle rule that expires noncurrent versions after
+`noncurrent_version_retention_days` (default 30) and aborts incomplete
+multipart uploads after 7 days, so versioning can't silently grow the bill.
+
+**8. No access logging (Trivy `AWS-0089`, LOW).** There was no audit trail of
+who read what. *Fix:* `aws_s3_bucket_logging` is **mandatory**: the module
+requires `access_log_bucket`, which is owned at the environment level and
+shared across buckets. I first made it optional (`count` on a nullable
+variable), but an asset bucket in a multi-tenant platform shouldn't be able
+to opt out of an audit trail, and a required input beats a scanner
+suppression. The input is validated: it must be a valid S3 bucket name and a
+different bucket from `bucket_name`.
+
+**9. Plain HTTP allowed.** Nothing stopped `http://` S3 requests, and the
+platform baseline is "HTTPS everywhere". *Fix:* a bucket policy with a
+`Deny` on `s3:*` when `aws:SecureTransport = false`. It `depends_on` the
+public access block to avoid the known race between PAB and policy
+application. (A `Deny` with `Principal: *` is not a "public" policy, so it
+coexists with `block_public_policy`.)
+
+## Bug 10 — No provider version constraints (silent drift)
+
+The original had no `terraform {}` block, so `init` would accept any AWS
+provider major version, including future ones with breaking schema changes
+(v4 already moved `acl`, `versioning`, etc. into separate resources).
+*Fix:* `versions.tf` pins `required_version >= 1.9.0`, needed for
+validations that reference another variable (`access_log_bucket` vs
+`bucket_name`; added in Terraform 1.9.0), and `hashicorp/aws ~> 6.0`, needed for
+`data.aws_region.region`. Lock files are committed in the *root* modules
+(`envs/*`, `examples/*`), not in this reusable module.
