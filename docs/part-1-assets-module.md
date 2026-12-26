@@ -17,6 +17,20 @@ the role reference fixed, it reports 10. The `s3:*` policy (`AWS-0345`) is
 invisible until Trivy can link the policy to its role. Scanning code that
 doesn't validate gives an incomplete result.
 
+## Plan output
+
+`terraform plan` runs offline from [`examples/assets`](../examples/assets/)
+(stubbed credentials and placeholder IDs, disclosed in its README). Full
+output: [`docs/plans/part-1-assets.plan.txt`](plans/part-1-assets.plan.txt).
+
+```text
+Plan: 12 to add, 0 to change, 0 to destroy.
+```
+
+The two policy documents (reader policy, bucket policy) show as "read during
+apply" because they reference the bucket ARN, which only exists after
+creation. Their content is checked by `terraform test` instead (see Tests).
+
 ## Summary
 
 ### A. Plan blockers (found by `terraform validate`)
