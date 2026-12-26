@@ -22,6 +22,8 @@ doesn't validate gives an incomplete result.
 |---|-----|----------|-----|
 | 1 | Reference to undeclared resource `aws_iam_role.reader` | `terraform plan` fails | Reference `aws_iam_role.assets_reader` |
 | 2 | `data.aws_iam_policy_document.irsa` not declared in module scope | `terraform plan` fails | Author a trust policy scoped by `sub` + `aud` |
+| 3 | `acl = "public-read"` on a bucket meant to be private | Security (Trivy AWS-0092 HIGH); also a latent apply failure | Remove ACL; `BucketOwnerEnforced` ownership controls |
+| 4 | No S3 public access block | Security (Trivy AWS-0086/0087/0091/0093 HIGH, 0094 LOW) | `aws_s3_bucket_public_access_block`, all four flags `true` |
 
 ---
 
@@ -83,3 +85,39 @@ mean another file of the same module, so I defined it in `irsa.tf`.
 All three inputs are validated (ARN format; Kubernetes naming rules for the
 namespace and service account), so a typo fails at plan time instead of
 producing a role nothing can assume.
+
+## Bug 3 — Public-read ACL on a "private" bucket (security)
+
+**What it was.** `acl = "public-read"` on `aws_s3_bucket.assets`.
+
+**What it caused.**
+- *Intent:* every object in the bucket is world-readable by anyone who can
+  guess or enumerate a key, which contradicts "private asset bucket".
+  Trivy flags it as `AWS-0092 (HIGH): Bucket has a public ACL`.
+- *Latent apply failure:* since April 2023 new buckets default to
+  `ObjectOwnership = BucketOwnerEnforced` (ACLs disabled) with Block Public
+  Access on. `plan` succeeds, but `apply` would fail with
+  `AccessControlListNotSupported`. So the module "plans green" and still
+  breaks at apply time.
+- *Deprecation:* the inline `acl` argument is deprecated in AWS provider v4+
+  (`terraform validate` warns).
+
+**Fix.** Removed the ACL. Added `aws_s3_bucket_ownership_controls` with
+`BucketOwnerEnforced`, so ACLs are disabled outright and access is governed
+only by IAM and bucket policy. Stating the default explicitly prevents drift
+and documents intent.
+
+## Bug 4 — No public access block (security)
+
+**What it was.** No `aws_s3_bucket_public_access_block`.
+
+**What it caused.** Nothing at the bucket level stopped a future public ACL
+or bucket policy (by hand, another module, or a compromised principal) from
+exposing the data. Trivy: `AWS-0086`, `0087`, `0091`, `0093` (HIGH), `0094`
+(LOW).
+
+**Fix.** `aws_s3_bucket_public_access_block` with `block_public_acls`,
+`block_public_policy`, `ignore_public_acls`, and `restrict_public_buckets`
+all `true`. Account-level BPA should also be on (an account baseline concern,
+noted in SECURITY.md), but the bucket-level block keeps this module safe
+regardless of account state.
