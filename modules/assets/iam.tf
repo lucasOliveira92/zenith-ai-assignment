@@ -22,8 +22,7 @@ data "aws_iam_policy_document" "assets_read" {
   }
 
   # Objects are SSE-KMS encrypted: GetObject needs kms:Decrypt on the key.
-  # kms:ViaService restricts use of the key to requests made through S3,
-  # so the credentials can't be used to decrypt arbitrary ciphertext.
+  # kms:ViaService limits use of the key to requests coming from S3.
   statement {
     sid       = "DecryptAssetObjectsViaS3"
     effect    = "Allow"

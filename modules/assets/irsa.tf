@@ -5,8 +5,9 @@
 # plan to succeed. It is kept in its own file to honour that separation.
 #
 # The trust is pinned to exactly one Kubernetes service account (`sub`) and to
-# the STS audience (`aud`). Without the `sub` condition, *any* service account
-# in the cluster could assume the role.
+# the STS audience (`aud`). Without the `sub` condition, only the OIDC provider
+# and audience would be checked, so a token from any service account in the
+# cluster would match.
 
 locals {
   # arn:aws:iam::<acct>:oidc-provider/oidc.eks.<region>.amazonaws.com/id/<ID>

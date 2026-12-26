@@ -12,7 +12,7 @@ verbatim in commit `46e75ff`; each fix below landed in its own commit.
    every finding (Bugs 3–8). Re-run until it's clean.
 3. **Manual review:** issues no tool flagged (Bugs 9–11).
 
-**Why this order:** Trivy on the original code reports 9 findings. With only
+**Why this order:** Trivy (`0.77.0`) on the original code reports 9 findings. With only
 the role reference fixed, it reports 10. The `s3:*` policy (`AWS-0345`) is
 invisible until Trivy can link the policy to its role. Scanning code that
 doesn't validate gives an incomplete result.
@@ -41,7 +41,7 @@ doesn't validate gives an incomplete result.
 
 | # | Bug | Impact | Fix |
 |---|-----|--------|-----|
-| 9 | Plain-HTTP requests allowed | Breaks "HTTPS everywhere" | Bucket policy denying `aws:SecureTransport = false` |
+| 9 | Plain-HTTP requests allowed | Breaks "HTTPS everywhere" | Bucket policy denying `aws:SecureTransport = false` and TLS < 1.2 |
 | 10 | No `required_providers` / version pin | Silent provider drift | `versions.tf`: Terraform `>= 1.9`, AWS `~> 6.0` |
 | 11 | No outputs, undocumented inputs, no tags | Module unusable by callers; bad input fails late | `outputs.tf`, input descriptions + validation, `tags` |
 
@@ -69,9 +69,11 @@ doesn't validate gives an incomplete result.
 **Fix.** `role = aws_iam_role.assets_reader.id`.
 
 I fixed the reference rather than renaming the resource to `reader`. A
-resource's name is its address in state: renaming it would make Terraform
-destroy and recreate the role on an existing deployment (unless paired with
-a `moved {}` block).
+resource's name is its address in state, so a rename on an existing
+deployment would need a
+[`moved {}` block](https://developer.hashicorp.com/terraform/language/moved)
+to keep Terraform from destroying the role. Fixing the reference avoids the
+question entirely.
 
 ## Bug 2 — IRSA trust-policy data source not in module scope
 
@@ -99,10 +101,13 @@ mean another file of the same module, so I defined it in `irsa.tf`.
 
 - `Federated` principal = the cluster's OIDC provider.
 - `StringEquals <issuer>:sub = system:serviceaccount:<ns>:<sa>`. Without it,
-  **any** service account in the cluster could assume the role. This is the
-  most common IRSA misconfiguration.
+  only the provider and audience are checked, so a token from **any** service
+  account in the cluster would match.
 - `StringEquals <issuer>:aud = sts.amazonaws.com`. Rejects tokens minted for
   other audiences.
+
+This matches the trust policy in the
+[EKS IRSA guide](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html).
 
 All three inputs are validated (ARN format; Kubernetes naming rules for the
 namespace and service account), so a typo fails at plan time instead of
@@ -118,18 +123,18 @@ producing a role nothing can assume.
 - *Intent:* every object in the bucket is world-readable by anyone who can
   guess or enumerate a key, which contradicts "private asset bucket".
   Trivy flags it as `AWS-0092 (HIGH): Bucket has a public ACL`.
-- *Latent apply failure:* since April 2023 new buckets default to
-  `ObjectOwnership = BucketOwnerEnforced` (ACLs disabled) with Block Public
-  Access on. `plan` succeeds, but `apply` would fail with
-  `AccessControlListNotSupported`. So the module "plans green" and still
-  breaks at apply time.
-- *Deprecation:* the inline `acl` argument is deprecated in AWS provider v4+
-  (`terraform validate` warns).
+- *Conflicts with S3 defaults:* new buckets have ACLs disabled
+  ([Object Ownership](https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html))
+  and don't allow public access
+  ([Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html))
+  by default. A public ACL works against both.
+- *Deprecation:* `terraform validate` warns:
+  `acl is deprecated. Use the aws_s3_bucket_acl resource instead.`
 
 **Fix.** Removed the ACL. Added `aws_s3_bucket_ownership_controls` with
 `BucketOwnerEnforced`, so ACLs are disabled outright and access is governed
-only by IAM and bucket policy. Stating the default explicitly prevents drift
-and documents intent.
+only by IAM and bucket policy. Stating the default explicitly makes drift
+visible in `plan` and documents intent.
 
 ## Bug 4 — No public access block
 
@@ -142,9 +147,11 @@ exposing the data. Trivy: `AWS-0086`, `0087`, `0091`, `0093` (HIGH), `0094`
 
 **Fix.** `aws_s3_bucket_public_access_block` with `block_public_acls`,
 `block_public_policy`, `ignore_public_acls`, and `restrict_public_buckets`
-all `true`. Account-level BPA should also be on (an account baseline concern,
-noted in SECURITY.md), but the bucket-level block keeps this module safe
-regardless of account state.
+all `true`. AWS recommends turning on all four settings for the account and
+for each bucket
+([Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html)).
+Account level is outside this module's scope; the bucket-level block doesn't
+depend on it.
 
 ## Bug 5 — "Reader" role has `s3:*` on `*`
 
@@ -154,8 +161,9 @@ regardless of account state.
 Statement = [{ Effect = "Allow", Action = "s3:*", Resource = "*" }]
 ```
 
-**What it caused.** It plans and applies without a single error or warning,
-which is what makes it dangerous. A role named `assets-reader` could instead:
+**What it caused.** It passes `validate` and `plan` without a single error
+or warning, which is what makes it dangerous. Unless something else denies it
+(a bucket policy, an SCP), a role named `assets-reader` could:
 
 - write, overwrite, or delete objects in **every bucket in the account**
   (Terraform state, backups, logs, other tenants' data);
@@ -172,26 +180,36 @@ instead of hand-built JSON, with two statements:
 
 | Action | Resource | Why |
 |---|---|---|
-| `s3:ListBucket` | `arn:aws:s3:::<bucket>` | Lets the app tell 404 from 403 and list asset prefixes. It is a *bucket*-level action, so it needs the bucket ARN. |
-| `s3:GetObject` | `arn:aws:s3:::<bucket>/*` | Read objects. It is an *object*-level action, so it needs the `/*` ARN. |
+| `s3:ListBucket` | `arn:aws:s3:::<bucket>` | List objects. Without it, a missing object returns `403` instead of `404` ([GetObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). |
+| `s3:GetObject` | `arn:aws:s3:::<bucket>/*` | Read objects. |
 
-A common mistake is putting both actions on the same ARN, so they silently
-don't apply. The policy also got an explicit `name` (it previously relied on
-a random suffix), and the role got a `description`.
+`ListBucket` is a bucket operation and `GetObject` an object operation, and
+the `Resource` must match: the bucket ARN for the first, the object ARN for
+the second
+([S3 policy actions](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html)).
+The policy also got an explicit `name` (if omitted, Terraform assigns a
+random one), and the role got a `description`.
 
 ## Bug 6 — No customer-managed encryption key
 
-**What it was / caused.** S3 encrypts with SSE-S3 by default, but that key
-cannot be scoped, audited per principal, or revoked. Trivy: `AWS-0132`
-(HIGH).
+**What it was / caused.** S3 encrypts new objects with SSE-S3 by default
+(since January 5, 2023), but those keys are managed by S3. AWS points to
+SSE-KMS "if you need more control over your encryption keys, such as
+managing key rotation and access policy grants"
+([default encryption](https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-bucket-encryption.html)).
+Trivy: `AWS-0132` (HIGH).
 
 **Fix.** A dedicated `aws_kms_key` with `enable_key_rotation = true` and an
 alias, used as the bucket's default SSE-KMS key with
-`bucket_key_enabled = true`, which cuts KMS request cost for read-heavy asset
-traffic by ~99%. Because objects are now KMS-encrypted, the reader role got
-`kms:Decrypt` on **this key only**, conditioned on
-`kms:ViaService = s3.<region>.amazonaws.com`, so the pod cannot use the key
-to decrypt arbitrary ciphertext outside S3.
+`bucket_key_enabled = true`. AWS states Bucket Keys can reduce KMS request
+costs by up to 99%
+([S3 Bucket Keys](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-key.html)).
+Downloading an SSE-KMS object requires `kms:Decrypt` on the key
+([SSE-KMS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html)),
+so the reader role got `kms:Decrypt` on **this key only**, conditioned on
+`kms:ViaService = s3.<region>.amazonaws.com`, which limits use of the key to
+requests coming from S3
+([kms:ViaService](https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html#conditions-kms-via-service)).
 
 **Trade-off.** For an assets bucket, S3's default encryption (SSE-S3) would
 be enough: no key to manage, no KMS permissions, no KMS cost. I chose a
@@ -234,21 +252,49 @@ from `bucket_name`.
 **What it was / caused.** Nothing stopped `http://` S3 requests, and the
 platform baseline is "HTTPS everywhere".
 
-**Fix.** A bucket policy with a `Deny` on `s3:*` when
-`aws:SecureTransport = false`. It `depends_on` the public access block to
-avoid the known race between PAB and policy application. (A `Deny` with
-`Principal: *` is not a "public" policy, so it coexists with
-`block_public_policy`.)
+**Fix.** A bucket policy with two `Deny` statements on `s3:*` for every
+principal (`*`):
+
+- `aws:SecureTransport = false`: rejects plain-HTTP requests. AWS recommends
+  this ([S3 security best practices](https://docs.aws.amazon.com/AmazonS3/latest/userguide/security-best-practices.html)),
+  and the statement is the same as AWS's
+  ["Restrict access to only HTTPS requests"](https://docs.aws.amazon.com/AmazonS3/latest/userguide/example-bucket-policies.html#example-bucket-policies-HTTP-HTTPS)
+  example and the remediation for Security Hub control
+  [S3.5](https://docs.aws.amazon.com/securityhub/latest/userguide/s3-controls.html#s3-5)
+  (CIS AWS Foundations Benchmark 2.1.1).
+- `s3:TlsVersion < 1.2`: rejects outdated TLS, following AWS's
+  ["Requiring a minimum TLS version"](https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html#example-object-tls-version)
+  example (applied to `s3:*` instead of only `PutObject`).
+
+`depends_on` makes Terraform apply the public access block before the bucket
+policy.
+
+**Why `Principal: "*"` doesn't conflict with the public access block.** AWS
+has no explicit statement on Deny-only policies, but its own baseline
+requires both on the same bucket: Security Hub S3.5 requires this policy and
+[S3.8](https://docs.aws.amazon.com/securityhub/latest/userguide/s3-controls.html#s3-8)
+requires `blockPublicPolicy = true`. Only a real `apply` would confirm it;
+this submission stops at `plan`.
+
+**Lock-out risk.** A `Deny` on `*` also applies to administrators: a wrong
+condition (e.g. `true` instead of `false`) would block all access to the
+bucket, Terraform included. AWS documents the recovery: sign in as the
+account root user and delete the bucket policy (or use a privileged session
+for an AWS Organizations member account)
+([S3 403 troubleshooting](https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-403-errors.html)).
 
 ## Bug 10 — No provider version constraints
 
 The original had no `terraform {}` block, so `init` would accept any AWS
-provider major version, including future ones with breaking schema changes
-(v4 already moved `acl`, `versioning`, etc. into separate resources).
+provider major version, including future ones with breaking schema changes.
+v4 is an example: it made `acl`, `versioning` and other `aws_s3_bucket`
+arguments read-only in favour of separate resources
+([v4 upgrade guide](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/guides/version-4-upgrade)).
 *Fix:* `versions.tf` pins `required_version >= 1.9.0`, needed for
 validations that reference another variable (`access_log_bucket` vs
-`bucket_name`; added in Terraform 1.9.0), and `hashicorp/aws ~> 6.0`, needed for
-`data.aws_region.region`. Lock files are committed in the *root* modules
+`bucket_name`; added in Terraform 1.9.0 per its
+[changelog](https://github.com/hashicorp/terraform/blob/v1.9/CHANGELOG.md)),
+and `hashicorp/aws ~> 6.0`, needed for `data.aws_region.region`. Lock files are committed in the *root* modules
 (`envs/*`, `examples/*`), not in this reusable module.
 
 ## Bug 11 — Module interface: no outputs, no input validation, no tags
@@ -266,8 +312,15 @@ validations that reference another variable (`access_log_bucket` vs
 **Fix.**
 - `outputs.tf`: `bucket_name`, `bucket_arn`, `kms_key_arn`,
   `reader_role_arn`, `reader_role_name`.
-- Every input has a `description`. `bucket_name` is validated against S3
-  naming rules, `env` against a short slug (it becomes part of an IAM role
-  name, max 64 chars), and `oidc_provider_arn` against the ARN format.
+- Every input has a `description`. `bucket_name` and `access_log_bucket`
+  follow the
+  [S3 bucket naming rules](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html)
+  (length, characters, reserved prefixes and suffixes), with one deliberate
+  extra restriction: no periods, because AWS notes they prevent
+  virtual-host-style addressing over HTTPS, which conflicts with the
+  TLS-only policy (Bug 9). `env` is validated as a short slug (it becomes
+  part of an IAM role name, max 64 characters per
+  [IAM quotas](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html)),
+  and `oidc_provider_arn` against the ARN format.
 - A `tags` input applied to the bucket, key, and role. It is merged with
   the provider's `default_tags`, which the environments set (Part 2).

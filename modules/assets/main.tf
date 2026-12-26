@@ -4,8 +4,8 @@ resource "aws_s3_bucket" "assets" {
 }
 
 # Disable ACLs entirely: access is governed only by IAM + bucket policy.
-# This is the AWS default for new buckets since April 2023, but stating it
-# explicitly guards against drift and documents intent.
+# This is the AWS default for new buckets; stating it explicitly makes any
+# drift visible in plan and documents intent.
 resource "aws_s3_bucket_ownership_controls" "assets" {
   bucket = aws_s3_bucket.assets.id
 
@@ -47,8 +47,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "assets" {
       sse_algorithm     = "aws:kms"
       kms_master_key_id = aws_kms_key.assets.arn
     }
-    # S3 Bucket Keys cut KMS request volume (and cost) by ~99% for
-    # read-heavy workloads like static assets.
+    # AWS: S3 Bucket Keys can reduce KMS request costs by up to 99%.
     bucket_key_enabled = true
   }
 }
@@ -146,6 +145,6 @@ resource "aws_s3_bucket_policy" "assets" {
   bucket = aws_s3_bucket.assets.id
   policy = data.aws_iam_policy_document.assets_bucket.json
 
-  # Applying a policy before BPA is in place can race; order explicitly.
+  # Apply the public access block before the bucket policy.
   depends_on = [aws_s3_bucket_public_access_block.assets]
 }
