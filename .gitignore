@@ -44,6 +44,9 @@ terraform.rc
 # planout
 
 # --- Project-specific ---
+# Per-environment tfvars hold only non-secret config (env name, account ID,
+# sizing). Secrets live in AWS Secrets Manager, never in tfvars.
+!envs/*/terraform.tfvars
 # The assessment brief must not be committed/redistributed
 Zenith_AI_DevOps_Home_Assessment_*.pdf
 
