@@ -31,12 +31,32 @@ The S3 read policy and the TLS bucket policy are rendered in full in the
 plan. Only the KMS decrypt policy shows as "read during apply": it
 references the key ARN, which contains an ID generated at creation.
 
-The module builds the bucket ARN from the name
-(`arn:<partition>:s3:::<bucket_name>`) instead of reading
-`aws_s3_bucket.assets.arn`. Terraform reads a data source during apply when
-it references a resource that is being created, so with the resource ARN both
-policies were hidden from the plan and could not be checked by plan-only
-tests.
+### Why the bucket ARN is built from the name
+
+Terraform postpones reading a data source until apply when it "directly
+depends on a Terraform-managed resource that is configured to change in the
+current plan"
+([data sources](https://developer.hashicorp.com/terraform/language/data-sources)).
+The policies originally referenced `aws_s3_bucket.assets.arn`, so their JSON
+was unknown at plan time: missing from the plan output, and not checkable by
+plan-only tests.
+
+Options considered:
+
+- **Override the bucket and key ARNs in the tests** (`override_resource`
+  with `override_during = plan`). In our run the policy JSON stayed unknown,
+  consistent with the rule above: the bucket is still being created in the
+  plan.
+- **Mock provider, or `override_data` on the policy.** A mock provider
+  generates random values for computed data source attributes, and
+  `override_data` returns values written in the test
+  ([mocking](https://developer.hashicorp.com/terraform/language/tests/mocking)).
+  Either way the test would check fake data, not the module's policy.
+- **Chosen: build the ARN in the module** as
+  `arn:<partition>:s3:::<bucket_name>`. The S3 read policy and the bucket
+  policy appear in full in the plan and are checked by the tests. The KMS
+  decrypt policy is still postponed, because the key ARN contains an ID that
+  AWS generates.
 
 ## Tests
 
