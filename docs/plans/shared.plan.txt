@@ -1,0 +1,132 @@
+module.ecr.data.aws_iam_policy_document.pull: Reading...
+module.ecr.data.aws_iam_policy_document.pull: Read complete after 0s [id=1709928434]
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # aws_ecr_registry_scanning_configuration.this will be created
+  + resource "aws_ecr_registry_scanning_configuration" "this" {
+      + id          = (known after apply)
+      + region      = "eu-west-1"
+      + registry_id = (known after apply)
+      + scan_type   = "BASIC"
+
+      + rule {
+          + scan_frequency = "SCAN_ON_PUSH"
+
+          + repository_filter {
+              + filter      = "*"
+              + filter_type = "WILDCARD"
+            }
+        }
+    }
+
+  # module.ecr.aws_ecr_lifecycle_policy.this["checkout-api"] will be created
+  + resource "aws_ecr_lifecycle_policy" "this" {
+      + id          = (known after apply)
+      + policy      = jsonencode(
+            {
+              + rules = [
+                  + {
+                      + action       = {
+                          + type = "expire"
+                        }
+                      + description  = "Expire untagged images after 7 days"
+                      + rulePriority = 1
+                      + selection    = {
+                          + countNumber = 7
+                          + countType   = "sinceImagePushed"
+                          + countUnit   = "days"
+                          + tagStatus   = "untagged"
+                        }
+                    },
+                  + {
+                      + action       = {
+                          + type = "expire"
+                        }
+                      + description  = "Keep the newest 500 tagged images"
+                      + rulePriority = 2
+                      + selection    = {
+                          + countNumber    = 500
+                          + countType      = "imageCountMoreThan"
+                          + tagPatternList = [
+                              + "*",
+                            ]
+                          + tagStatus      = "tagged"
+                        }
+                    },
+                ]
+            }
+        )
+      + region      = "eu-west-1"
+      + registry_id = (known after apply)
+      + repository  = "checkout-api"
+    }
+
+  # module.ecr.aws_ecr_repository.this["checkout-api"] will be created
+  + resource "aws_ecr_repository" "this" {
+      + arn                  = (known after apply)
+      + id                   = (known after apply)
+      + image_tag_mutability = "IMMUTABLE"
+      + name                 = "checkout-api"
+      + region               = "eu-west-1"
+      + registry_id          = (known after apply)
+      + repository_url       = (known after apply)
+      + tags_all             = {
+          + "Environment" = "shared"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+
+      + encryption_configuration {
+          + encryption_type = "AES256"
+          + kms_key         = (known after apply)
+        }
+    }
+
+  # module.ecr.aws_ecr_repository_policy.this["checkout-api"] will be created
+  + resource "aws_ecr_repository_policy" "this" {
+      + id          = (known after apply)
+      + policy      = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action    = [
+                          + "ecr:GetDownloadUrlForLayer",
+                          + "ecr:BatchGetImage",
+                        ]
+                      + Effect    = "Allow"
+                      + Principal = {
+                          + AWS = [
+                              + "arn:aws:iam::222222222222:root",
+                              + "arn:aws:iam::111111111111:root",
+                            ]
+                        }
+                      + Sid       = "CrossAccountPull"
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + region      = "eu-west-1"
+      + registry_id = (known after apply)
+      + repository  = "checkout-api"
+    }
+
+Plan: 4 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + ecr_repository_arns = {
+      + checkout-api = (known after apply)
+    }
+  + ecr_repository_urls = {
+      + checkout-api = (known after apply)
+    }
+
+─────────────────────────────────────────────────────────────────────────────
+
+Note: You didn't use the -out option to save this plan, so Terraform can't
+guarantee to take exactly these actions if you run "terraform apply" now.

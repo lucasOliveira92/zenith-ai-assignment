@@ -1,3 +1,7 @@
 # Placeholder account ID (no real AWS account); see README "Stubs".
 environment = "shared"
 account_id  = "333333333333"
+
+ecr_repository_names = ["checkout-api"]
+# Placeholder staging and prod account IDs (match envs/*/terraform.tfvars).
+ecr_pull_account_ids = ["111111111111", "222222222222"]

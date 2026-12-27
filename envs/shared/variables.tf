@@ -18,3 +18,13 @@ variable "region" {
   type        = string
   default     = "eu-west-1"
 }
+
+variable "ecr_repository_names" {
+  description = "ECR repositories in the shared registry."
+  type        = set(string)
+}
+
+variable "ecr_pull_account_ids" {
+  description = "Workload accounts (staging, prod) allowed to pull images."
+  type        = set(string)
+}
