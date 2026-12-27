@@ -77,7 +77,7 @@ variable "noncurrent_version_retention_days" {
 }
 
 variable "access_log_bucket" {
-  description = "Name of an existing bucket that receives S3 server access logs (required: audit trail for asset reads)."
+  description = "Name of an existing bucket that receives S3 server access logs (audit trail for asset reads)."
   type        = string
 
   validation {
