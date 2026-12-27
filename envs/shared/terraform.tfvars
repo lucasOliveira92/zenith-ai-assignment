@@ -5,3 +5,6 @@ account_id  = "333333333333"
 ecr_repository_names = ["checkout-api"]
 # Placeholder staging and prod account IDs (match envs/*/terraform.tfvars).
 ecr_pull_account_ids = ["111111111111", "222222222222"]
+
+github_repository = "lucasOliveira92/zenith-ai-assignment"
+ci_allowed_refs   = ["refs/heads/main", "refs/tags/v*"]

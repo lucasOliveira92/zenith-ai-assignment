@@ -28,3 +28,13 @@ variable "ecr_pull_account_ids" {
   description = "Workload accounts (staging, prod) allowed to pull images."
   type        = set(string)
 }
+
+variable "github_repository" {
+  description = "GitHub repository whose workflows may push images (owner/name)."
+  type        = string
+}
+
+variable "ci_allowed_refs" {
+  description = "Git refs allowed to push images: the default branch (sha tags) and release tags (semver)."
+  type        = list(string)
+}

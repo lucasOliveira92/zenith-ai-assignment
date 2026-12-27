@@ -1,3 +1,5 @@
+data "aws_partition" "current" {}
+
 module "ecr" {
   source = "../../modules/ecr"
 
@@ -19,4 +21,13 @@ resource "aws_ecr_registry_scanning_configuration" "this" {
       filter_type = "WILDCARD"
     }
   }
+}
+
+module "github_oidc" {
+  source = "../../modules/github-oidc"
+
+  account_id          = var.account_id
+  github_repository   = var.github_repository
+  allowed_refs        = var.ci_allowed_refs
+  ecr_repository_arns = [for n in sort(tolist(var.ecr_repository_names)) : "arn:${data.aws_partition.current.partition}:ecr:${var.region}:${var.account_id}:repository/${n}"]
 }

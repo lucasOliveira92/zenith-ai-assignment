@@ -1,5 +1,13 @@
 module.ecr.data.aws_iam_policy_document.pull: Reading...
+data.aws_partition.current: Reading...
+module.github_oidc.data.aws_partition.current: Reading...
+module.github_oidc.data.aws_partition.current: Read complete after 0s [id=aws]
+data.aws_partition.current: Read complete after 0s [id=aws]
 module.ecr.data.aws_iam_policy_document.pull: Read complete after 0s [id=1709928434]
+module.github_oidc.data.aws_iam_policy_document.trust: Reading...
+module.github_oidc.data.aws_iam_policy_document.push: Reading...
+module.github_oidc.data.aws_iam_policy_document.push: Read complete after 0s [id=2171694336]
+module.github_oidc.data.aws_iam_policy_document.trust: Read complete after 0s [id=2340758040]
 
 Terraform used the selected providers to generate the following execution
 plan. Resource actions are indicated with the following symbols:
@@ -116,9 +124,107 @@ Terraform will perform the following actions:
       + repository  = "checkout-api"
     }
 
-Plan: 4 to add, 0 to change, 0 to destroy.
+  # module.github_oidc.aws_iam_openid_connect_provider.github will be created
+  + resource "aws_iam_openid_connect_provider" "github" {
+      + arn             = (known after apply)
+      + client_id_list  = [
+          + "sts.amazonaws.com",
+        ]
+      + id              = (known after apply)
+      + tags_all        = {
+          + "Environment" = "shared"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + thumbprint_list = (known after apply)
+      + url             = "https://token.actions.githubusercontent.com"
+    }
+
+  # module.github_oidc.aws_iam_role.ci will be created
+  + resource "aws_iam_role" "ci" {
+      + arn                   = (known after apply)
+      + assume_role_policy    = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action    = "sts:AssumeRoleWithWebIdentity"
+                      + Condition = {
+                          + StringEquals = {
+                              + "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+                            }
+                          + StringLike   = {
+                              + "token.actions.githubusercontent.com:sub" = [
+                                  + "repo:lucasOliveira92/zenith-ai-assignment:ref:refs/heads/main",
+                                  + "repo:lucasOliveira92/zenith-ai-assignment:ref:refs/tags/v*",
+                                ]
+                            }
+                        }
+                      + Effect    = "Allow"
+                      + Principal = {
+                          + Federated = "arn:aws:iam::333333333333:oidc-provider/token.actions.githubusercontent.com"
+                        }
+                      + Sid       = "GitHubActionsOIDC"
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + create_date           = (known after apply)
+      + description           = "GitHub Actions (lucasOliveira92/zenith-ai-assignment): push images to ECR."
+      + force_detach_policies = false
+      + id                    = (known after apply)
+      + managed_policy_arns   = (known after apply)
+      + max_session_duration  = 3600
+      + name                  = "github-actions-ecr-push"
+      + name_prefix           = (known after apply)
+      + path                  = "/"
+      + tags_all              = {
+          + "Environment" = "shared"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + unique_id             = (known after apply)
+
+      + inline_policy (known after apply)
+    }
+
+  # module.github_oidc.aws_iam_role_policy.push will be created
+  + resource "aws_iam_role_policy" "push" {
+      + id          = (known after apply)
+      + name        = "ecr-push"
+      + name_prefix = (known after apply)
+      + policy      = jsonencode(
+            {
+              + Statement = [
+                  + {
+                      + Action   = "ecr:GetAuthorizationToken"
+                      + Effect   = "Allow"
+                      + Resource = "*"
+                      + Sid      = "EcrLogin"
+                    },
+                  + {
+                      + Action   = [
+                          + "ecr:UploadLayerPart",
+                          + "ecr:PutImage",
+                          + "ecr:InitiateLayerUpload",
+                          + "ecr:CompleteLayerUpload",
+                          + "ecr:BatchCheckLayerAvailability",
+                        ]
+                      + Effect   = "Allow"
+                      + Resource = "arn:aws:ecr:eu-west-1:333333333333:repository/checkout-api"
+                      + Sid      = "EcrPush"
+                    },
+                ]
+              + Version   = "2012-10-17"
+            }
+        )
+      + role        = (known after apply)
+    }
+
+Plan: 7 to add, 0 to change, 0 to destroy.
 
 Changes to Outputs:
+  + ci_role_arn         = (known after apply)
   + ecr_repository_arns = {
       + checkout-api = (known after apply)
     }
