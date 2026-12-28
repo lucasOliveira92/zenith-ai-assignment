@@ -29,3 +29,28 @@ variable "azs" {
   type        = list(string)
   default     = ["eu-west-1a", "eu-west-1b", "eu-west-1c"]
 }
+
+variable "node_instance_types" {
+  description = "System node group instance types (Graviton)."
+  type        = list(string)
+}
+
+variable "node_min_size" {
+  description = "System node group minimum size."
+  type        = number
+}
+
+variable "node_max_size" {
+  description = "System node group maximum size."
+  type        = number
+}
+
+variable "node_desired_size" {
+  description = "System node group desired size."
+  type        = number
+}
+
+variable "eks_admin_role_arns" {
+  description = "IAM roles granted EKS cluster admin."
+  type        = list(string)
+}
