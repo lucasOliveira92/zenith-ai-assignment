@@ -270,3 +270,79 @@ and both are removed when the script exits. Checked against a real account
 Checked by turning off `before_compute`, switching to the x86 image, setting
 an add-on to `"latest"` and scoping the admin to a namespace: the matching
 runs fail.
+
+## Runtime roles and assets
+
+Per env: Part 1's `modules/assets` (unchanged), `modules/access-logs`,
+`modules/platform-roles`, and the app's database secret.
+
+**Identity.** The app's runtime role is Part 1's assets reader, on IRSA as the
+brief asks (service account `checkout/checkout-api`). The in-cluster
+controllers use EKS Pod Identity, as Karpenter does: AWS says "We recommend
+using EKS Pod Identities to grant access to AWS resources to your Pods
+whenever possible" ([service accounts](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html)).
+Roles come from
+[`terraform-aws-modules/eks-pod-identity/aws`](https://registry.terraform.io/modules/terraform-aws-modules/eks-pod-identity/aws)
+`~> 2.12`; the controllers themselves are installed through GitOps.
+
+| Role | Bound to | Permissions |
+|---|---|---|
+| App (IRSA) | `checkout/checkout-api` | Read the assets bucket (Part 1) |
+| Load Balancer Controller | `kube-system/aws-load-balancer-controller` | Module's built-in controller policy |
+| External Secrets Operator | `external-secrets/external-secrets` | Read secrets under `zenith-<env>/*` |
+
+**Load Balancer Controller policy.** The module's copy of the controller's
+`iam_policy.json`, compared statement by statement with the v3.8.0 release:
+the module adds `wafv2:ListWebACLs` and lacks `secretsmanager:CreateSecret`
+on `elasticloadbalancing-nlb*` secrets, added upstream in a commit titled
+"Support NLB QUIC connection ID (CID) encryption". We use ALB ingress, not
+that NLB feature, so the module's policy is kept.
+
+**Secrets.** External Secrets Operator copies values from Secrets Manager
+into Kubernetes Secrets, so only its role reads Secrets Manager and the app's
+role stays assets-only. No `kms:Decrypt` grant: secrets use the AWS managed
+key, whose key policy allows use "only when the request comes from Secrets
+Manager" on the caller's behalf
+([secret encryption](https://docs.aws.amazon.com/secretsmanager/latest/userguide/security-encryption.html)).
+The module also grants `secretsmanager:ListSecrets`, `BatchGetSecretValue`
+and `ssm:DescribeParameters` on `*`; Trivy did not flag these (the same gap
+as the CI role).
+
+**Database (stub).** No Postgres is provisioned. `postgres` in tfvars holds
+placeholder connection details (`dummy-stub-value-that-can-go-in-code.invalid`;
+`.invalid` never resolves). The app would use IAM database authentication,
+so there is no password and nothing in the secret is secret. Terraform writes
+the stub into `zenith-<env>/checkout-api/database` and ignores later changes,
+so the real value can be set outside Terraform without being overwritten.
+Trivy `AWS-0098` (AWS managed key) is suppressed for the same reason as ECR.
+
+**Buckets.** `zenith-<env>-assets-<account>` and
+`zenith-<env>-access-logs-<account>`: the account ID makes the global names
+unique while staying known at plan time, so policies built from them render
+in the plan. A random suffix would also be unique, but only known after
+apply.
+
+The log bucket follows AWS's requirements
+([server access logging](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-server-access-logging.html)):
+same account and region as the source, SSE-S3 ("must use Amazon S3 managed
+keys"), no Object Lock or default retention, and delivery granted to
+`logging.s3.amazonaws.com` only from the assets bucket in this account.
+Versioning is on (Trivy `AWS-0090`), logs expire after 90 days and
+overwritten versions after 30.
+
+**Plan visibility.** The assets reader's trust policy uses the cluster's OIDC
+provider, which only exists after the cluster is created, so it shows as
+"known after apply" in the env plans. Part 1's module tests cover it with a
+known ARN.
+
+**Tests:**
+
+| Module | Runs | Guards against |
+|---|---|---|
+| `access-logs` | 4 | Delivery policy widened; SSE-KMS; ACLs enabled; versioning off; invalid account or no sources |
+| `platform-roles` | 2 | A role bound to the wrong namespace or service account; a non-Secrets Manager ARN |
+
+The controller policies are built inside the community module and not
+exposed, so the plan output is their check. Mutations (`aws:kms`,
+`aws:SourceAccount = "*"`, `default` instead of `kube-system`) fail the
+matching runs; an unsuppressed second secret still raised `AWS-0098`.
