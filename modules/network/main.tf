@@ -30,9 +30,13 @@ module "vpc" {
   single_nat_gateway     = false
   one_nat_gateway_per_az = true
 
-  # Subnet discovery for the AWS Load Balancer Controller.
-  public_subnet_tags  = { "kubernetes.io/role/elb" = "1" }
-  private_subnet_tags = { "kubernetes.io/role/internal-elb" = "1" }
+  # Subnet discovery for the AWS Load Balancer Controller, and for Karpenter
+  # (value = cluster name, which is var.name).
+  public_subnet_tags = { "kubernetes.io/role/elb" = "1" }
+  private_subnet_tags = {
+    "kubernetes.io/role/internal-elb" = "1"
+    "karpenter.sh/discovery"          = var.name
+  }
 
   tags = var.tags
 }

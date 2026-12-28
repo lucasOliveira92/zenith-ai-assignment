@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name prefix for the VPC and its resources (e.g. zenith-staging)."
+  description = "Name prefix for the VPC and its resources (e.g. zenith-staging). Must equal the EKS cluster name: it is the Karpenter discovery tag value."
   type        = string
 }
 
