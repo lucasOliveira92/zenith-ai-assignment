@@ -67,25 +67,12 @@ stated on the pages above.
 short-lived AWS credentials to push images to ECR. No access keys are stored
 in GitHub.
 
-**How it works.** The workflow requests a signed OIDC token from GitHub and
-exchanges it with AWS STS for role credentials. STS verifies the signature
-against the IAM OIDC provider, then checks the role's trust policy against the
-token's claims:
-
-- `aud` (audience): `sts.amazonaws.com` for every GitHub token meant for AWS.
-- `sub` (subject): which workflow run the token belongs to, e.g.
-  `repo:<owner>/<repo>:ref:refs/heads/main`.
-
-`sub` plays the same role as in the Part 1 IRSA trust policy
-(`system:serviceaccount:<ns>:<sa>`). Without it, a token from **any GitHub
-repository** would match, since `aud` is the same for all of them.
-
 | Setting | Value | Why |
 |---|---|---|
 | OIDC provider | `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`, in the shared account | Values from [GitHub's AWS guide](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). IAM requires a unique provider URL per account, and the provider must be in the same account as the role ([IAM OIDC providers](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html)). |
 | Thumbprint | none | IAM verifies the provider's certificate against its trusted root CAs and only falls back to thumbprints otherwise (same page). |
 | `aud` | `StringEquals sts.amazonaws.com` | |
-| `sub` | `StringLike` on `repo:lucasOliveira92/zenith-ai-assignment:ref:refs/heads/main` and `…:ref:refs/tags/v*` | Pushes to `main` publish sha tags, release tags publish semver (Part 4). `StringLike` only for the tag wildcard. |
+| `sub` | `StringLike` on `repo:lucasOliveira92/zenith-ai-assignment:ref:refs/heads/main` and `…:ref:refs/tags/v*` | Pushes to `main` publish sha tags, release tags publish semver (Part 4). `StringLike` only for the tag wildcard. Without `sub`, a token from any GitHub repository would match. |
 | Permissions | `ecr:GetAuthorizationToken` on `*`; `BatchCheckLayerAvailability`, `InitiateLayerUpload`, `UploadLayerPart`, `CompleteLayerUpload`, `PutImage` on the repository ARNs | Push actions from AWS's [push example](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policy-examples.html). `GetAuthorizationToken` has no resource type in the [authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonelasticcontainerregistry.html), so it can't be scoped. No pull, no delete. |
 | Session length | 1 hour (default) | Revisited in Part 3, whose failure is an expired token. |
 
@@ -155,20 +142,14 @@ The six subnets use about 39% of the range; the rest is free for later (e.g.
 database subnets). Private subnets are large because pods take addresses from
 them.
 
-**NAT gateways: one per zone in both envs.** "Each NAT gateway is created in a
-specific Availability Zone", and if resources share one whose zone goes down,
-"resources in the other Availability Zones lose internet access"
-([NAT gateway basics](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html)).
-A single shared NAT gateway would be cheaper per hour, but also adds "data
-transfer charges between your NAT gateway and EC2 instance if they are in a
-different Availability Zone" ([VPC pricing](https://aws.amazon.com/vpc/pricing/)).
-Staging matches prod for parity.
-
-Cost, from the VPC pricing page's US East (Ohio) example (Ireland isn't
-shown): about $36.50 a month per NAT gateway including its public IPv4
-address, so about $110 a month per env, fixed regardless of traffic, plus
-$0.045 per GB processed. Staging pays about $73 a month more than with a
-single shared NAT gateway; that's the price of parity.
+**NAT gateways: one per zone in both envs.** With a shared one, if its zone
+goes down, "resources in the other Availability Zones lose internet access"
+([NAT gateway basics](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html)),
+and traffic from other zones adds cross-zone data transfer charges
+([VPC pricing](https://aws.amazon.com/vpc/pricing/)). Staging matches prod
+for parity. Cost (the pricing page's Ohio example; Ireland isn't shown):
+about $110 a month per env for three, plus $0.045 per GB processed. Staging
+pays about $73 a month more than with one shared gateway.
 
 **Flow logs: off.** Trivy `AWS-0178` (MEDIUM) is suppressed on the `module
 "vpc"` block. The brief doesn't ask for flow logs, and enabling the module's
@@ -196,3 +177,102 @@ still raised `AWS-0164`.
 
 Checked by moving the public subnets onto the private range and switching to
 a single NAT gateway: the layout, overlap and NAT runs fail.
+
+## EKS cluster and Karpenter
+
+`modules/eks`, called from `envs/staging` and `envs/prod`. A thin wrapper
+around
+[`terraform-aws-modules/eks/aws`](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws)
+and its `karpenter` submodule, pinned to `~> 21.31`, with module defaults
+wherever possible.
+
+| Setting | Value | Why |
+|---|---|---|
+| Endpoint | private only (module default) | ArgoCD runs inside the cluster and CI doesn't call the Kubernetes API, so nothing outside needs it. |
+| Admin access | explicit roles (`eks_admin_role_arns`), `AmazonEKSClusterAdminPolicy`, cluster scope | Not "whoever ran apply". Policy from [access policies](https://docs.aws.amazon.com/eks/latest/userguide/access-policy-permissions.html). Placeholder role ARN in tfvars. |
+| Core add-ons | `vpc-cni`, `kube-proxy`, `coredns`, `eks-pod-identity-agent` as EKS add-ons | The module creates the cluster with `bootstrap_self_managed_addons = false`, which skips "the default networking add-ons" ([CreateCluster](https://docs.aws.amazon.com/eks/latest/APIReference/API_CreateCluster.html)). EKS add-ons are "validated by AWS" and patched by AWS ([add-ons](https://docs.aws.amazon.com/eks/latest/userguide/eks-add-ons.html)), so no Helm for these. `vpc-cni` and the Pod Identity agent install before the nodes. Everything else goes through GitOps. |
+| System node group | prod 3 × `m7g.large`, staging 2 × `t4g.large` | Runs CoreDNS, Karpenter and ArgoCD. Prod: one per zone, steady CPU. Staging: burstable, since it's mostly idle; 2 nodes still allow rolling node updates. |
+| Application nodes | Karpenter | AWS side here (controller role, node role, interruption queue). The controller and its NodePools are installed through GitOps. |
+| Karpenter credentials | EKS Pod Identity | The submodule's mechanism; the brief's roles (assets, Load Balancer Controller) stay on IRSA. |
+| Karpenter discovery | `karpenter.sh/discovery = <cluster name>` on private subnets and the node security group | The tag from Karpenter's [getting started guide](https://karpenter.sh/docs/getting-started/getting-started-with-karpenter/). |
+
+**Pinned versions.** Nothing resolves "latest" at plan or apply time, for the
+same reason image tags are never `latest`: you don't know what you'll get.
+Upgrading means changing these values on purpose.
+
+| What | Pin | Where the value came from |
+|---|---|---|
+| Kubernetes | `1.37` | Latest in standard support, which ends 1 December 2027 ([versions](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html)). |
+| Add-ons | `vpc-cni v1.23.3-eksbuild.2`, `kube-proxy v1.37.0-eksbuild.45`, `coredns v1.14.7-eksbuild.42`, `eks-pod-identity-agent v1.4.1-eksbuild.3` | AWS's default for 1.37: `aws eks describe-addon-versions --kubernetes-version 1.37`. |
+| Node image | `1.37.4-20261220` (AL2023, arm64) | SSM parameter `/aws/service/eks/optimized-ami/1.37/amazon-linux-2023/arm64/standard/recommended/release_version`. |
+
+The pins also keep plan offline: an unpinned node image is read from SSM
+during plan.
+
+**Graviton.** All nodes are arm64. Ireland on-demand prices from the AWS
+Pricing API:
+
+| Size | Graviton | x86 | Saving |
+|---|---|---|---|
+| 2 vCPU / 8 GiB, burstable | `t4g.large` $0.0736/h | `t3.large` $0.0912/h | 19% |
+| 2 vCPU / 8 GiB, general purpose | `m7g.large` $0.0910/h | `m7i.large` $0.1124/h | 19% |
+
+Consistent with AWS's "up to 20% less than comparable x86-based Amazon EC2
+instances" ([Graviton](https://aws.amazon.com/ec2/graviton/)). The
+requirement is arm64 images: all four add-ons ship `arm64` builds for 1.37
+(`describe-addon-versions`), and the app image must be built for arm64 in
+CI (Part 4).
+The module rejects non-Graviton instance types.
+
+Cost per env, at 730 hours: control plane $73 ($0.10/h on standard support,
+$0.60/h on extended, [EKS pricing](https://aws.amazon.com/eks/pricing/));
+system nodes about $199 (prod) and $107 (staging).
+
+**Trivy.**
+
+- `AWS-0038` (controller manager and scheduler logs off): fixed by enabling
+  all five control-plane log types. This comes with "standard CloudWatch
+  Logs data ingestion and storage costs"
+  ([control plane logs](https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html));
+  the volume isn't predictable up front. The module keeps them 90 days.
+- `AWS-0104` (CRITICAL, node outbound traffic to any address): suppressed.
+  It covers every node: Karpenter's nodes share the node security group
+  through the discovery tag. Nodes need AWS APIs and external registries,
+  and security group rules take IP ranges, prefix lists or security groups,
+  not domain names
+  ([security group rules](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html)).
+  Restricting it means interface endpoints for each AWS service in use
+  ([private clusters](https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html);
+  about 9 here, $0.01 per hour per zone each in
+  [PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)'s
+  example, roughly $197 a month per env), mirroring external images into
+  ECR, and a domain-aware egress filter. With this many services, that's a
+  separate project, with its own cost.
+- `AWS-0342` (Karpenter `iam:PassRole`): suppressed. The module scopes it to
+  Karpenter's node role only, with `iam:PassedToService` set to EC2;
+  Karpenter needs it to launch nodes with that role.
+
+Suppressions are specific: a public endpoint still raised `AWS-0040` and
+`AWS-0041`, and `s3:*` on the Karpenter policy raised `AWS-0345`.
+
+**Offline plans.** The EKS module and the Karpenter submodule always read the
+account ID during plan (`data "aws_caller_identity"`) and have no input to
+skip it, so with placeholder credentials plan fails (observed:
+`GetCallerIdentity … 403`). `scripts/fake_sts.py` answers that one call
+locally; the generated override points the provider's STS endpoint at it,
+and both are removed when the script exits. Checked against a real account
+(staging, read-only, local state): the same resource count as offline.
+
+**Tests** (`modules/eks/tests/eks.tftest.hcl`, 6 plan-only runs;
+`override_data` answers the account-ID reads):
+
+| Run | Guards against |
+|---|---|
+| `core_addons_are_pinned` | Missing add-ons, unpinned versions, `vpc-cni` or the Pod Identity agent not installed before nodes |
+| `node_group_is_graviton_and_pinned` | x86 image, node image resolved at plan time |
+| `admins_are_explicit_cluster_admins` | Wrong policy or scope, entries not matching the admin list |
+| `rejects_*` (3 runs) | x86 instance types, an unpinned Kubernetes version, no admins |
+
+Checked by turning off `before_compute`, switching to the x86 image, setting
+an add-on to `"latest"` and scoping the admin to a namespace: the matching
+runs fail.
