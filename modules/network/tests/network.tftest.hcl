@@ -1,6 +1,8 @@
 # Plan-only tests for modules/network. No AWS account: placeholder
 # credentials, every run uses `command = plan`. Subnet ranges are calculated
-# from var.cidr, so they are known at plan time and can be asserted.
+# from var.cidr, so they are known at plan time and can be asserted. The VPC
+# module's flow logs read the account ID during plan; override_data answers
+# that read here, as scripts/fake_sts.py does for the env plans.
 #
 # Run: cd modules/network && terraform init && terraform test
 
@@ -11,6 +13,11 @@ provider "aws" {
   skip_credentials_validation = true
   skip_requesting_account_id  = true
   skip_metadata_api_check     = true
+}
+
+override_data {
+  target = module.vpc.data.aws_caller_identity.current
+  values = { account_id = "111111111111", arn = "arn:aws:iam::111111111111:user/test" }
 }
 
 variables {

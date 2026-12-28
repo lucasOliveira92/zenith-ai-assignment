@@ -9,11 +9,6 @@ locals {
   public_subnets  = [for i, _ in var.azs : cidrsubnet(var.cidr, 8, 96 + i)]
 }
 
-# Trivy suppression (reason in docs/part-2-infrastructure.md):
-# - AWS-0178: flow logs off. Not asked for by the brief, and the module's flow
-#   logs make plan call STS GetCallerIdentity, which fails offline (observed:
-#   403). With a real account: enable_flow_log plus a destination.
-#trivy:ignore:AWS-0178
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 6.9"
@@ -37,6 +32,14 @@ module "vpc" {
     "kubernetes.io/role/internal-elb" = "1"
     "karpenter.sh/discovery"          = var.name
   }
+
+  # VPC flow logs to CloudWatch (module-created log group and role). The
+  # module default keeps them forever; 90 days matches the EKS control-plane
+  # logs. Cost: CloudWatch Logs ingestion and storage.
+  enable_flow_log                                 = true
+  create_flow_log_cloudwatch_log_group            = true
+  create_flow_log_cloudwatch_iam_role             = true
+  flow_log_cloudwatch_log_group_retention_in_days = 90
 
   tags = var.tags
 }
