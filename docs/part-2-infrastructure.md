@@ -124,3 +124,75 @@ the ECR actions. The tests are the guard here.
 | `rejects_*` (3 runs) | Empty refs, a `pull_request` subject, a malformed repository name |
 
 Checked by reintroducing `ecr:*` and `sub = repo:*`: the matching runs fail.
+
+## Network (VPC)
+
+`modules/network`, called from `envs/staging` and `envs/prod`. A thin wrapper
+around the community module
+[`terraform-aws-modules/vpc/aws`](https://registry.terraform.io/modules/terraform-aws-modules/vpc/aws)
+pinned to `~> 6.9`.
+
+**Why a wrapper.** The subnet calculation, the Kubernetes subnet tags and the
+module version live in one place, so staging and prod can't drift apart, and
+the module has plan-only tests. The cost is one layer of pass-through
+variables; calling the community module directly from each env would also
+work.
+
+| Setting | Staging | Prod | Why |
+|---|---|---|---|
+| Address range | `10.10.0.0/16` | `10.20.0.0/16` | Distinct ranges keep peering or Transit Gateway possible later. Costs nothing now. The shared account has no VPC. |
+| Zones | 3 | 3 | Parity with prod. Staging could drop to 2 to save money if cost became a concern. |
+| Private subnets | 3 × `/19` | 3 × `/19` | Nodes and pods. The VPC CNI "assigns a private IPv4 or IPv6 address from your VPC to each Pod" ([EKS docs](https://docs.aws.amazon.com/eks/latest/userguide/managing-vpc-cni.html)). |
+| Public subnets | 3 × `/24` | 3 × `/24` | Only load balancers and NAT gateways. |
+| NAT gateways | one per zone | one per zone | See below. |
+| Default security group | all rules removed | all rules removed | The module adopts it with empty rule lists; the provider "immediately removes all ingress and egress rules" when it starts managing it ([provider docs](https://github.com/hashicorp/terraform-provider-aws/blob/main/website/docs/r/default_security_group.html.markdown)). |
+| Subnet tags | public `kubernetes.io/role/elb = 1`, private `kubernetes.io/role/internal-elb = 1` | same | Subnet discovery for the AWS Load Balancer Controller ([controller docs](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/deploy/subnet_discovery/)). |
+
+**Address math.** A `/16` holds 65,536 addresses. Each private `/19` holds
+8,192 and each public `/24` 256 (AWS reserves 5 per subnet,
+[subnet sizing](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)).
+The six subnets use about 39% of the range; the rest is free for later (e.g.
+database subnets). Private subnets are large because pods take addresses from
+them.
+
+**NAT gateways: one per zone in both envs.** "Each NAT gateway is created in a
+specific Availability Zone", and if resources share one whose zone goes down,
+"resources in the other Availability Zones lose internet access"
+([NAT gateway basics](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html)).
+A single shared NAT gateway would be cheaper per hour, but also adds "data
+transfer charges between your NAT gateway and EC2 instance if they are in a
+different Availability Zone" ([VPC pricing](https://aws.amazon.com/vpc/pricing/)).
+Staging matches prod for parity.
+
+Cost, from the VPC pricing page's US East (Ohio) example (Ireland isn't
+shown): about $36.50 a month per NAT gateway including its public IPv4
+address, so about $110 a month per env, fixed regardless of traffic, plus
+$0.045 per GB processed. Staging pays about $73 a month more than with a
+single shared NAT gateway; that's the price of parity.
+
+**Flow logs: off.** Trivy `AWS-0178` (MEDIUM) is suppressed on the `module
+"vpc"` block. The brief doesn't ask for flow logs, and enabling the module's
+flow logs makes plan look up the account ID from AWS
+(`data "aws_caller_identity"`), which fails with the offline stub
+credentials (observed: `GetCallerIdentity … 403`). With a real account,
+they're enabled through module inputs: `enable_flow_log`,
+`create_flow_log_cloudwatch_log_group` and
+`create_flow_log_cloudwatch_iam_role` for CloudWatch, or
+`flow_log_destination_type = "s3"` plus a bucket ARN. CloudWatch ingestion is
+$0.50 per GB in the pricing page's N. Virginia example
+([CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/)); that page
+doesn't list a per-GB price for S3 delivery. Risk: no record of network traffic for
+investigations. The suppression is specific: enabling public IPs on subnets
+still raised `AWS-0164`.
+
+**Tests** (`modules/network/tests/network.tftest.hcl`, 6 plan-only runs):
+
+| Run | Guards against |
+|---|---|
+| `subnet_layout` | Any change to the documented layout. Network changes should be rare and very intentional, so changing the layout means changing this test too. |
+| `subnets_inside_range_and_not_overlapping` | Subnets outside the VPC range or overlapping each other |
+| `one_nat_gateway_per_zone` | Falling back to a single NAT gateway |
+| `rejects_*` (3 runs) | A range that isn't a `/16`, a range that isn't a network address (`10.10.5.0/16`), fewer than 2 zones |
+
+Checked by moving the public subnets onto the private range and switching to
+a single NAT gateway: the layout, overlap and NAT runs fail.
