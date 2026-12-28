@@ -9,6 +9,11 @@ locals {
   public_subnets  = [for i, _ in var.azs : cidrsubnet(var.cidr, 8, 96 + i)]
 }
 
+# Trivy suppression (reason in docs/part-2-infrastructure.md):
+# - AWS-0178: flow logs off. Not asked for by the brief, and the module's flow
+#   logs make plan call STS GetCallerIdentity, which fails offline (observed:
+#   403). With a real account: enable_flow_log plus a destination.
+#trivy:ignore:AWS-0178
 module "vpc" {
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 6.9"
