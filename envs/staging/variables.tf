@@ -54,3 +54,13 @@ variable "eks_admin_role_arns" {
   description = "IAM roles granted EKS cluster admin."
   type        = list(string)
 }
+
+variable "postgres" {
+  description = "Postgres connection details (STUB: no database is provisioned). The app uses IAM database authentication, so there is no password."
+  type = object({
+    host     = string
+    port     = number
+    database = string
+    username = string
+  })
+}

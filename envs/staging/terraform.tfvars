@@ -11,3 +11,12 @@ node_desired_size   = 2
 
 # Placeholder role (no real AWS account); see README "Stubs".
 eks_admin_role_arns = ["arn:aws:iam::111111111111:role/platform-admin"]
+
+# STUB: no database is provisioned. The value says what it is: nothing here
+# is secret (IAM database authentication, no password).
+postgres = {
+  host     = "dummy-stub-value-that-can-go-in-code.invalid"
+  port     = 5432
+  database = "checkout"
+  username = "checkout_api"
+}
