@@ -151,20 +151,14 @@ for parity. Cost (the pricing page's Ohio example; Ireland isn't shown):
 about $110 a month per env for three, plus $0.045 per GB processed. Staging
 pays about $73 a month more than with one shared gateway.
 
-**Flow logs: off.** Trivy `AWS-0178` (MEDIUM) is suppressed on the `module
-"vpc"` block. The brief doesn't ask for flow logs, and enabling the module's
-flow logs makes plan look up the account ID from AWS
-(`data "aws_caller_identity"`), which fails with the offline stub
-credentials (observed: `GetCallerIdentity … 403`). With a real account,
-they're enabled through module inputs: `enable_flow_log`,
-`create_flow_log_cloudwatch_log_group` and
-`create_flow_log_cloudwatch_iam_role` for CloudWatch, or
-`flow_log_destination_type = "s3"` plus a bucket ARN. CloudWatch ingestion is
-$0.50 per GB in the pricing page's N. Virginia example
-([CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/)); that page
-doesn't list a per-GB price for S3 delivery. Risk: no record of network traffic for
-investigations. The suppression is specific: enabling public IPs on subnets
-still raised `AWS-0164`.
+**Flow logs: on, to CloudWatch.** Resolves Trivy `AWS-0178` (MEDIUM). The
+module creates the log group and its IAM role. The module default keeps the
+logs forever, so retention is set to 90 days, matching the EKS control-plane
+logs. This comes with CloudWatch Logs ingestion and storage costs ($0.50 per
+GB ingested in the [CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/)
+N. Virginia example); the volume isn't predictable up front. The module reads
+the account ID during plan, which the offline plans answer with the STS
+stand-in (see EKS below), and the tests with `override_data`.
 
 **Tests** (`modules/network/tests/network.tftest.hcl`, 6 plan-only runs):
 
