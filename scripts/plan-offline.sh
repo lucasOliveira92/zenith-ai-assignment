@@ -71,8 +71,10 @@ provider "aws" {
 }
 EOF
 
-# Never pick up the caller's real AWS profile.
+# Never pick up the caller's real AWS or Cloudflare credentials. The pinned
+# Cloudflare provider (5.24.0) makes no API calls during plan and needs no token.
 unset AWS_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CLOUDFLARE_API_USER_SERVICE_KEY
 
 cd "$env_dir"
 terraform init -input=false -no-color -reconfigure >/dev/null
