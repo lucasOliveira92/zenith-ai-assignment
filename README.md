@@ -172,10 +172,25 @@ Part 1's harness has its own stubs, listed in
    prod are separated only by IAM policies, so a single overly broad policy
    (Part 1's `s3:*` on `*`) would reach prod.
 2. **Shared, immutable ECR in a shared-services account** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
-3. **Karpenter on Graviton; staging sizing** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
-4. **TLS ends at the ALB; ALB reachable only from Cloudflare's IP ranges** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
-5. **No WAF in staging** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
-6. **IRSA for the assets reader, Pod Identity for platform roles** ([runtime roles](docs/part-2-infrastructure.md#runtime-roles-and-assets))
-7. **Encryption: customer-managed KMS key for assets, AWS-managed for ECR** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
-8. **Cloudflare provider pinned exactly to 5.24.0** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
-9. **Offline plans with an STS stand-in, checked against a real-account plan** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
+3. **Karpenter for scale-out; staging sizing** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
+4. **Graviton (arm64) for all nodes.** At the sizes we use, Graviton costs
+   19% less than the x86 equivalent (Ireland on-demand: `t4g.large`
+   $0.0736/h vs `t3.large` $0.0912/h; `m7g.large` $0.0910/h vs `m7i.large`
+   $0.1124/h), consistent with AWS's "up to 20% less than comparable
+   x86-based Amazon EC2 instances" ([Graviton](https://aws.amazon.com/ec2/graviton/)).
+   Arm64 is mature: "Arm64 support within Linux distributions is largely
+   complete", and apps in interpreted or JIT-compiled languages "should run
+   as-is or with only minor modifications"; compiled languages need an arm64
+   build ([Graviton transition guide](https://github.com/aws/aws-graviton-getting-started/blob/main/transition-guide.md)).
+   *Tradeoff:* every image must be arm64. The four EKS add-ons ship arm64
+   builds for Kubernetes 1.37, the app image is built on an arm64 runner
+   (Part 3's corrected section), and any third-party image installed through
+   GitOps must publish arm64. The system node group's module rejects
+   non-Graviton instance types; Karpenter's NodePools (Part 4) must restrict
+   to arm64 too. ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
+5. **TLS ends at the ALB; ALB reachable only from Cloudflare's IP ranges** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
+6. **No WAF in staging** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
+7. **IRSA for the assets reader, Pod Identity for platform roles** ([runtime roles](docs/part-2-infrastructure.md#runtime-roles-and-assets))
+8. **Encryption: customer-managed KMS key for assets, AWS-managed for ECR** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
+9. **Cloudflare provider pinned exactly to 5.24.0** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
+10. **Offline plans with an STS stand-in, checked against a real-account plan** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
