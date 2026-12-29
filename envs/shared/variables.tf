@@ -30,7 +30,7 @@ variable "ecr_pull_account_ids" {
 }
 
 variable "github_repository" {
-  description = "GitHub repository whose workflows may push images (owner/name)."
+  description = "GitHub repository whose workflows may push images (owner@owner-id/name@repo-id)."
   type        = string
 }
 

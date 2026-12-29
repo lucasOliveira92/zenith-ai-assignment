@@ -1,13 +1,13 @@
 module.ecr.data.aws_iam_policy_document.pull: Reading...
-data.aws_partition.current: Reading...
 module.github_oidc.data.aws_partition.current: Reading...
-module.github_oidc.data.aws_partition.current: Read complete after 0s [id=aws]
+data.aws_partition.current: Reading...
 data.aws_partition.current: Read complete after 0s [id=aws]
+module.github_oidc.data.aws_partition.current: Read complete after 0s [id=aws]
 module.ecr.data.aws_iam_policy_document.pull: Read complete after 0s [id=1709928434]
 module.github_oidc.data.aws_iam_policy_document.trust: Reading...
 module.github_oidc.data.aws_iam_policy_document.push: Reading...
 module.github_oidc.data.aws_iam_policy_document.push: Read complete after 0s [id=2171694336]
-module.github_oidc.data.aws_iam_policy_document.trust: Read complete after 0s [id=2340758040]
+module.github_oidc.data.aws_iam_policy_document.trust: Read complete after 0s [id=2318578995]
 
 Terraform used the selected providers to generate the following execution
 plan. Resource actions are indicated with the following symbols:
@@ -154,8 +154,8 @@ Terraform will perform the following actions:
                             }
                           + StringLike   = {
                               + "token.actions.githubusercontent.com:sub" = [
-                                  + "repo:lucasOliveira92/zenith-ai-assignment:ref:refs/heads/main",
-                                  + "repo:lucasOliveira92/zenith-ai-assignment:ref:refs/tags/v*",
+                                  + "repo:lucasOliveira92@17318371/zenith-ai-assignment@1512836376:ref:refs/heads/main",
+                                  + "repo:lucasOliveira92@17318371/zenith-ai-assignment@1512836376:ref:refs/tags/v*",
                                 ]
                             }
                         }
@@ -170,7 +170,7 @@ Terraform will perform the following actions:
             }
         )
       + create_date           = (known after apply)
-      + description           = "GitHub Actions (lucasOliveira92/zenith-ai-assignment): push images to ECR."
+      + description           = "GitHub Actions (lucasOliveira92@17318371/zenith-ai-assignment@1512836376): push images to ECR."
       + force_detach_policies = false
       + id                    = (known after apply)
       + managed_policy_arns   = (known after apply)
