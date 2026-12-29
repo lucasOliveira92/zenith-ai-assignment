@@ -1,1 +1,169 @@
 # zenith-ai-assignment
+
+Platform for Zenith AI's multi-tenant checkout: AWS (EKS, ECR, S3, IAM) in
+separate staging, prod and shared-services accounts, fronted by Cloudflare.
+
+This README is the short version: commands, bootstrap order, stubs and key
+decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
+
+| Path | What |
+|---|---|
+| `modules/` | Reusable modules (thin wrappers around pinned community modules) |
+| `envs/shared` | Shared-services account: ECR, GitHub OIDC CI push role |
+| `envs/staging`, `envs/prod` | Network, EKS + Karpenter, assets bucket + IRSA role, platform roles, Cloudflare edge |
+| `examples/assets` | Offline plan harness for Part 1's `modules/assets` |
+| `k8s/checkout-api` | Ingress (HTTPS only), deployed by ArgoCD in Part 4 |
+| `scripts/` | Offline plan script and its local STS stand-in |
+| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md) |
+| `docs/plans/` | Committed plan output for each root module |
+
+## Requirements
+
+| Tool | Tested with | Required |
+|---|---|---|
+| Terraform | 1.17.3 | >= 1.11.0 (S3 native state locking) |
+| Python 3 | 3.15.3 | Offline plans only (standard library) |
+| Trivy | 0.77.0 | Checks only |
+| kubeconform | 0.8.0 | Checks only |
+
+Provider versions are fixed by the committed `.terraform.lock.hcl` files.
+No AWS or Cloudflare account is needed to validate, plan or test.
+
+## Plan without accounts
+
+```sh
+./scripts/plan-offline.sh shared    # Plan: 7 to add
+./scripts/plan-offline.sh staging   # Plan: 153 to add
+./scripts/plan-offline.sh prod      # Plan: 154 to add
+```
+
+Each run validates and plans one environment and writes
+`docs/plans/<env>.plan.txt`. The script generates a gitignored override
+(local backend, placeholder credentials, STS pointed at a local stand-in),
+ignores any AWS or Cloudflare credentials in your shell, and removes the
+override on exit. The committed configuration is unchanged.
+
+Part 1's module on its own:
+
+```sh
+cd examples/assets
+terraform init
+terraform validate
+terraform plan -no-color | tee ../../docs/plans/part-1-assets.plan.txt   # Plan: 13 to add
+```
+
+## Plan against a real AWS account (read-only)
+
+The AWS side was also planned read-only against a real account, with a local
+backend and no lock, and matched the offline plan (staging: 153 to add both
+ways). The Cloudflare side was not: we had no Cloudflare account. The pinned
+Cloudflare provider makes no API calls during plan, so its resources plan the
+same either way.
+
+```sh
+cd envs/staging
+export TF_DATA_DIR="$(mktemp -d)"   # keeps envs/staging/.terraform untouched
+printf 'terraform {\n  backend "local" {}\n}\n' > realplan_override.tf   # gitignored
+terraform init -input=false
+terraform plan -lock=false -var "account_id=<your 12-digit account ID>"
+rm realplan_override.tf
+```
+
+Needs credentials that can read the account (plan creates nothing). Add
+`-var region=...` and `-var 'azs=[...]'` to plan in another region.
+
+## Checks
+
+```sh
+# Module tests (plan-only, no credentials)
+for t in modules/*/tests; do (cd "${t%/tests}" && terraform init -input=false >/dev/null && terraform test); done
+
+# Trivy, Terraform only, for each environment
+for env in shared staging prod; do
+  trivy config --misconfig-scanners terraform --tf-vars "envs/$env/terraform.tfvars" "envs/$env"
+done
+
+# Kubernetes manifests
+kubeconform -strict -summary -kubernetes-version 1.37.0 k8s/
+trivy config k8s/
+```
+
+## Deploy to real accounts
+
+Prerequisites:
+
+- Credentials for each account. Each environment's provider has
+  `allowed_account_ids = [var.account_id]`, so a plan run with the wrong
+  account's credentials fails.
+- Real values in `envs/<env>/terraform.tfvars` (see [Stubs](#stubs)).
+- State buckets exist (see [Stubs](#stubs)).
+- `CLOUDFLARE_API_TOKEN` exported (never in tfvars).
+- Cloudflare's "Automatic SSL/TLS" set to `custom`, once per zone, in the
+  dashboard ([Full strict](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)).
+  Provider 5.24.0 has no resource for it.
+
+For each environment, with that account's credentials:
+
+```sh
+cd envs/<env>
+terraform init
+terraform plan -out=tfplan
+terraform apply tfplan
+```
+
+Bootstrap order:
+
+1. `envs/shared`: ECR and the CI push role.
+2. `envs/staging`, then `envs/prod`.
+3. First ingress deploy (Part 4): fill the ingress placeholders from
+   `terraform output certificate_arn` and `terraform output alb_security_group_id`.
+   The AWS Load Balancer Controller creates the ALB.
+4. Put the ALB's hostname (the Ingress's status address) in `alb_dns_name`,
+   then plan and apply that environment again. `alb.<zone>` now points at it.
+5. Merchant hostnames: send the merchant the TXT record from
+   `terraform output merchant_ownership_records`. The certificate validation
+   TXT record comes from Cloudflare's dashboard or API.
+
+## How CI artifacts flow into deploy
+
+1. GitHub Actions builds, tests and scans the image.
+2. It assumes the CI push role (`terraform output ci_role_arn` in
+   `envs/shared`) through GitHub OIDC: no stored AWS keys. Only `main` and
+   `v*` tags can assume it.
+3. It pushes sha and semver tags to the shared ECR (`ecr_repository_urls`).
+   Tags are immutable: a tag always means one image. Never `latest`.
+4. The environment's manifest in Git pins that tag or digest; ArgoCD syncs it.
+5. Staging and prod nodes pull the same image from the shared ECR (pull is
+   granted to those two accounts only), so what was tested in staging is what
+   runs in prod.
+
+The workflow, ArgoCD manifests and promotion gates are Part 4.
+
+## Stubs
+
+| Stub | Where | Value | To go live |
+|---|---|---|---|
+| Account IDs | `envs/*/terraform.tfvars` | staging `111111111111`, prod `222222222222`, shared `333333333333` | Real account IDs |
+| EKS admin role | `eks_admin_role_arns` | `arn:aws:iam::<account>:role/platform-admin` | Real admin role ARNs |
+| State buckets | `envs/*/backend.tf` | `zenith-<env>-tfstate-<account_id>` | Assumed to exist, one per account, versioning on |
+| Cloudflare zones | `cloudflare_zone_id`, `zone_name` | placeholder IDs, `staging.zenith.example`, `prod.zenith.example` | Real zone IDs and names |
+| ALB hostname | `alb_dns_name` | `stub-alb-not-deployed.eu-west-1.elb.amazonaws.com` | Bootstrap step 4 |
+| Merchant hostname | `merchant_hostnames` | `pay.northwind-coffee.example` (staging: `pay.staging.northwind-coffee.example`), fictional | Real merchant hostnames; never verified, so it would stay pending after apply |
+| Postgres | `postgres` | host `dummy-stub-value-that-can-go-in-code.invalid`, no database provisioned | Real database endpoint (IAM database authentication, no password) |
+| Ingress values | `k8s/checkout-api/ingress.yaml` | `<terraform output ...>` | Bootstrap step 3 |
+| Offline plan stand-ins | `scripts/` | placeholder AWS credentials, local STS stand-in | Used only by `plan-offline.sh`; never in a real run |
+
+Part 1's harness has its own stubs, listed in
+[examples/assets/README.md](examples/assets/README.md).
+
+## Key Decisions
+
+1. **Separate AWS account per environment (shared, staging, prod)**
+2. **Shared, immutable ECR in a shared-services account** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
+3. **Karpenter on Graviton; staging sizing** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
+4. **TLS ends at the ALB; ALB reachable only from Cloudflare's IP ranges** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
+5. **No WAF in staging** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
+6. **IRSA for the assets reader, Pod Identity for platform roles** ([runtime roles](docs/part-2-infrastructure.md#runtime-roles-and-assets))
+7. **Encryption: customer-managed KMS key for assets, AWS-managed for ECR** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
+8. **Cloudflare provider pinned exactly to 5.24.0** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
+9. **Offline plans with an STS stand-in, checked against a real-account plan** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
