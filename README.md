@@ -158,7 +158,19 @@ Part 1's harness has its own stubs, listed in
 
 ## Key Decisions
 
-1. **Separate AWS account per environment (shared, staging, prod)**
+1. **Separate AWS account per environment (shared, staging, prod).** The
+   brief allowed an isolated VPC in one account instead. Separate accounts
+   isolate staging from prod by default: no role in one can touch the other
+   without a cross-account trust, a wrong apply is stopped at the account
+   boundary, and service quotas, API rate limits and costs are per account
+   ([AWS: benefits of multiple accounts](https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/benefits-of-using-multiple-aws-accounts.html)).
+   *Tradeoff:* cross-account wiring (the ECR pull policy, a state bucket and
+   credentials per account). The accounts themselves cost nothing
+   ([Organizations FAQ](https://aws.amazon.com/organizations/faqs/)), and the
+   infrastructure costs the same either way, since an isolated VPC would still
+   need its own cluster and NAT gateways. One account would mean staging and
+   prod are separated only by IAM policies, so a single overly broad policy
+   (Part 1's `s3:*` on `*`) would reach prod.
 2. **Shared, immutable ECR in a shared-services account** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
 3. **Karpenter on Graviton; staging sizing** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
 4. **TLS ends at the ALB; ALB reachable only from Cloudflare's IP ranges** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
