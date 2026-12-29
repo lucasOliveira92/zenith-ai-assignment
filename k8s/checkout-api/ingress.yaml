@@ -1,0 +1,45 @@
+# Ingress for checkout-api: the AWS Load Balancer Controller creates an
+# internet-facing ALB from it, HTTPS only, reachable from Cloudflare only.
+#
+# Input for Part 4 (ArgoCD deploys it); not applied on its own. The two
+# <terraform output ...> values differ per env and are only known after
+# `terraform apply` in envs/<env>; Part 4 fills them in.
+#
+# After the first deploy, the ALB's hostname goes into alb_dns_name in
+# envs/<env>/terraform.tfvars (see README).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: checkout-api
+  namespace: checkout
+  annotations:
+    # Cloudflare must reach it; the security group below limits who can.
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # HTTPS only: no port-80 listener. HTTP is redirected at Cloudflare.
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/certificate-arn: "<terraform output certificate_arn>"
+    # AWS's recommended policy (TLS 1.2/1.3); the controller's default is
+    # ELBSecurityPolicy-2016-08, which allows TLS 1.0.
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+    # Our security group (443 from Cloudflare only) instead of one the
+    # controller would create open to 0.0.0.0/0.
+    alb.ingress.kubernetes.io/security-groups: "<terraform output alb_security_group_id>"
+    # The controller still opens the node/pod security group to the ALB.
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    # Straight to pod IPs (TLS ends at the ALB; ALB to pod is HTTP in the VPC).
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+spec:
+  ingressClassName: alb
+  # One catch-all rule, no host: merchant hostnames vary, and the app
+  # validates the tenant from the Host header.
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: checkout-api
+                port:
+                  number: 8080
