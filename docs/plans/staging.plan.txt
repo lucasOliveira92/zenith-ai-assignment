@@ -1,65 +1,65 @@
-module.network.module.vpc.data.aws_iam_policy_document.flow_log_cloudwatch_assume_role[0]: Reading...
-module.assets.data.aws_partition.current: Reading...
-module.eks.module.eks.module.kms.data.aws_partition.current[0]: Reading...
-module.assets.data.aws_region.current: Reading...
-module.eks.module.eks.module.eks_managed_node_group["system"].data.aws_iam_policy_document.assume_role_policy[0]: Reading...
-module.platform_roles.module.external_secrets.data.aws_partition.current[0]: Reading...
-data.aws_partition.current: Reading...
-module.network.module.vpc.data.aws_caller_identity.current[0]: Reading...
-module.eks.module.eks.module.kms.data.aws_partition.current[0]: Read complete after 0s [id=aws]
-data.aws_partition.current: Read complete after 0s [id=aws]
-module.platform_roles.module.external_secrets.data.aws_partition.current[0]: Read complete after 0s [id=aws]
-module.assets.data.aws_region.current: Read complete after 0s [id=eu-west-1]
-module.assets.data.aws_partition.current: Read complete after 0s [id=aws]
-module.eks.module.eks.module.eks_managed_node_group["system"].data.aws_iam_policy_document.assume_role_policy[0]: Read complete after 0s [id=2560088296]
-module.network.module.vpc.data.aws_iam_policy_document.flow_log_cloudwatch_assume_role[0]: Read complete after 0s [id=1021377347]
-module.network.module.vpc.data.aws_partition.current[0]: Reading...
-module.eks.module.eks.module.kms.data.aws_caller_identity.current[0]: Reading...
-module.platform_roles.module.aws_lb_controller.data.aws_partition.current[0]: Reading...
-module.eks.module.karpenter.data.aws_region.current[0]: Reading...
-module.eks.module.karpenter.data.aws_caller_identity.current[0]: Reading...
-module.platform_roles.module.aws_lb_controller.data.aws_partition.current[0]: Read complete after 0s [id=aws]
-module.network.module.vpc.data.aws_partition.current[0]: Read complete after 0s [id=aws]
-module.eks.module.eks.data.aws_partition.current[0]: Reading...
-module.eks.module.karpenter.data.aws_region.current[0]: Read complete after 0s [id=eu-west-1]
-module.eks.module.eks.data.aws_partition.current[0]: Read complete after 0s [id=aws]
-module.network.module.vpc.data.aws_region.current[0]: Reading...
-module.eks.module.karpenter.data.aws_service_principal.ec2[0]: Reading...
-module.network.module.vpc.data.aws_region.current[0]: Read complete after 0s [id=eu-west-1]
-module.eks.module.karpenter.data.aws_service_principal.ec2[0]: Read complete after 0s [id=ec2.eu-west-1.amazonaws.com]
-module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.assume[0]: Reading...
 module.platform_roles.module.external_secrets.data.aws_iam_policy_document.base[0]: Reading...
+module.network.module.vpc.data.aws_partition.current[0]: Reading...
+module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.assume[0]: Reading...
+module.assets.data.aws_region.current: Reading...
+data.aws_partition.current: Reading...
 module.platform_roles.module.external_secrets.data.aws_iam_policy_document.base[0]: Read complete after 0s [id=1132004489]
-module.access_logs.data.aws_partition.current: Reading...
-module.eks.module.eks.data.aws_iam_policy_document.assume_role_policy[0]: Reading...
-module.eks.module.eks.data.aws_caller_identity.current[0]: Reading...
+module.network.module.vpc.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+data.aws_partition.current: Read complete after 0s [id=aws]
 module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.assume[0]: Read complete after 0s [id=819195744]
+module.assets.data.aws_region.current: Read complete after 0s [id=eu-west-1]
+module.platform_roles.module.external_secrets.data.aws_partition.current[0]: Reading...
+module.access_logs.data.aws_partition.current: Reading...
+module.eks.module.eks.data.aws_caller_identity.current[0]: Reading...
+module.eks.module.karpenter.data.aws_service_principal.ec2[0]: Reading...
+module.eks.module.eks.module.eks_managed_node_group["system"].data.aws_iam_policy_document.assume_role_policy[0]: Reading...
 module.access_logs.data.aws_partition.current: Read complete after 0s [id=aws]
-module.eks.module.eks.data.aws_iam_policy_document.assume_role_policy[0]: Read complete after 0s [id=2830595799]
+module.platform_roles.module.external_secrets.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.eks.module.eks.module.kms.data.aws_partition.current[0]: Reading...
+module.eks.module.karpenter.data.aws_service_principal.ec2[0]: Read complete after 0s [id=ec2.eu-west-1.amazonaws.com]
+module.eks.module.eks.module.eks_managed_node_group["system"].data.aws_iam_policy_document.assume_role_policy[0]: Read complete after 0s [id=2560088296]
+module.network.module.vpc.data.aws_region.current[0]: Reading...
+module.platform_roles.module.aws_lb_controller.data.aws_partition.current[0]: Reading...
+module.eks.module.eks.data.aws_iam_policy_document.assume_role_policy[0]: Reading...
+module.eks.module.karpenter.data.aws_region.current[0]: Reading...
 module.platform_roles.module.external_secrets.data.aws_iam_policy_document.assume[0]: Reading...
-module.eks.module.karpenter.data.aws_partition.current[0]: Reading...
+module.eks.module.eks.module.kms.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.eks.module.eks.module.kms.data.aws_caller_identity.current[0]: Reading...
+module.network.module.vpc.data.aws_region.current[0]: Read complete after 0s [id=eu-west-1]
 module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.base[0]: Reading...
+module.platform_roles.module.aws_lb_controller.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.eks.module.eks.data.aws_iam_policy_document.assume_role_policy[0]: Read complete after 0s [id=2830595799]
+module.eks.module.karpenter.data.aws_region.current[0]: Read complete after 0s [id=eu-west-1]
 module.platform_roles.module.external_secrets.data.aws_iam_policy_document.assume[0]: Read complete after 0s [id=819195744]
-module.eks.module.karpenter.data.aws_partition.current[0]: Read complete after 0s [id=aws]
 module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.base[0]: Read complete after 0s [id=1132004489]
-module.network.module.vpc.data.aws_caller_identity.current[0]: Read complete after 0s [id=111111111111]
+module.assets.data.aws_partition.current: Reading...
+module.network.module.vpc.data.aws_caller_identity.current[0]: Reading...
+module.assets.data.aws_partition.current: Read complete after 0s [id=aws]
+module.eks.module.karpenter.data.aws_caller_identity.current[0]: Reading...
+module.eks.module.eks.data.aws_partition.current[0]: Reading...
+module.eks.module.karpenter.data.aws_partition.current[0]: Reading...
+module.network.module.vpc.data.aws_iam_policy_document.flow_log_cloudwatch_assume_role[0]: Reading...
+module.eks.module.eks.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.eks.module.karpenter.data.aws_partition.current[0]: Read complete after 0s [id=aws]
+module.network.module.vpc.data.aws_iam_policy_document.flow_log_cloudwatch_assume_role[0]: Read complete after 0s [id=1021377347]
 module.eks.module.eks.module.kms.data.aws_caller_identity.current[0]: Read complete after 0s [id=111111111111]
-module.eks.module.karpenter.data.aws_caller_identity.current[0]: Read complete after 0s [id=111111111111]
 module.eks.module.eks.data.aws_caller_identity.current[0]: Read complete after 0s [id=111111111111]
-module.assets.data.aws_iam_policy_document.assets_bucket: Reading...
-module.assets.data.aws_iam_policy_document.assets_read: Reading...
-module.assets.data.aws_iam_policy_document.assets_read: Read complete after 0s [id=1404177605]
-module.eks.module.eks.data.aws_iam_session_context.current[0]: Reading...
-module.assets.data.aws_iam_policy_document.assets_bucket: Read complete after 0s [id=618379172]
-module.eks.module.eks.data.aws_iam_session_context.current[0]: Read complete after 0s [id=arn:aws:iam::111111111111:user/offline-plan]
+module.network.module.vpc.data.aws_caller_identity.current[0]: Read complete after 0s [id=111111111111]
+module.eks.module.karpenter.data.aws_caller_identity.current[0]: Read complete after 0s [id=111111111111]
 module.access_logs.data.aws_iam_policy_document.this: Reading...
+module.assets.data.aws_iam_policy_document.assets_read: Reading...
 module.access_logs.data.aws_iam_policy_document.this: Read complete after 0s [id=3741353992]
+module.eks.module.eks.data.aws_iam_session_context.current[0]: Reading...
+module.assets.data.aws_iam_policy_document.assets_read: Read complete after 0s [id=1404177605]
+module.eks.module.eks.data.aws_iam_session_context.current[0]: Read complete after 0s [id=arn:aws:iam::111111111111:user/offline-plan]
+module.assets.data.aws_iam_policy_document.assets_bucket: Reading...
 module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.lb_controller[0]: Reading...
+module.assets.data.aws_iam_policy_document.assets_bucket: Read complete after 0s [id=618379172]
+module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.lb_controller[0]: Read complete after 0s [id=1690029969]
 module.eks.module.karpenter.data.aws_iam_policy_document.node_assume_role[0]: Reading...
 module.eks.module.karpenter.data.aws_iam_policy_document.node_assume_role[0]: Read complete after 0s [id=2560088296]
 module.platform_roles.module.external_secrets.data.aws_iam_policy_document.external_secrets[0]: Reading...
 module.platform_roles.module.external_secrets.data.aws_iam_policy_document.external_secrets[0]: Read complete after 0s [id=500753435]
-module.platform_roles.module.aws_lb_controller.data.aws_iam_policy_document.lb_controller[0]: Read complete after 0s [id=1690029969]
 module.eks.module.karpenter.data.aws_iam_policy_document.controller_assume_role[0]: Reading...
 module.eks.module.karpenter.data.aws_iam_policy_document.controller_assume_role[0]: Read complete after 0s [id=148955103]
 
@@ -589,6 +589,562 @@ Terraform will perform the following actions:
           + mfa_delete = (known after apply)
           + status     = "Enabled"
         }
+    }
+
+  # module.edge.aws_acm_certificate.alb will be created
+  + resource "aws_acm_certificate" "alb" {
+      + arn                       = (known after apply)
+      + domain_name               = "alb.staging.zenith.example"
+      + domain_validation_options = [
+          + {
+              + domain_name           = "alb.staging.zenith.example"
+              + resource_record_name  = (known after apply)
+              + resource_record_type  = (known after apply)
+              + resource_record_value = (known after apply)
+            },
+          + {
+              + domain_name           = "checkout.staging.zenith.example"
+              + resource_record_name  = (known after apply)
+              + resource_record_type  = (known after apply)
+              + resource_record_value = (known after apply)
+            },
+        ]
+      + id                        = (known after apply)
+      + key_algorithm             = (known after apply)
+      + not_after                 = (known after apply)
+      + not_before                = (known after apply)
+      + pending_renewal           = (known after apply)
+      + private_key_wo            = (write-only attribute)
+      + region                    = "eu-west-1"
+      + renewal_eligibility       = (known after apply)
+      + renewal_summary           = (known after apply)
+      + status                    = (known after apply)
+      + subject_alternative_names = [
+          + "alb.staging.zenith.example",
+          + "checkout.staging.zenith.example",
+        ]
+      + tags_all                  = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + type                      = (known after apply)
+      + validation_emails         = (known after apply)
+      + validation_method         = "DNS"
+
+      + options (known after apply)
+    }
+
+  # module.edge.aws_acm_certificate_validation.alb will be created
+  + resource "aws_acm_certificate_validation" "alb" {
+      + certificate_arn         = (known after apply)
+      + id                      = (known after apply)
+      + region                  = "eu-west-1"
+      + validation_record_fqdns = (known after apply)
+    }
+
+  # module.edge.aws_security_group.alb will be created
+  + resource "aws_security_group" "alb" {
+      + arn                    = (known after apply)
+      + description            = "ALB behind Cloudflare: HTTPS from Cloudflare only"
+      + egress                 = (known after apply)
+      + id                     = (known after apply)
+      + ingress                = (known after apply)
+      + name                   = (known after apply)
+      + name_prefix            = "staging-zenith-example-alb-"
+      + owner_id               = (known after apply)
+      + region                 = "eu-west-1"
+      + revoke_rules_on_delete = false
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + vpc_id                 = (known after apply)
+    }
+
+  # module.edge.aws_vpc_security_group_egress_rule.to_targets will be created
+  + resource "aws_vpc_security_group_egress_rule" "to_targets" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "10.10.0.0/16"
+      + description            = "To app pods"
+      + from_port              = 8080
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 8080
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["103.21.244.0/22"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "103.21.244.0/22"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["103.22.200.0/22"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "103.22.200.0/22"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["103.31.4.0/22"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "103.31.4.0/22"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["104.16.0.0/13"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "104.16.0.0/13"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["104.24.0.0/14"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "104.24.0.0/14"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["108.162.192.0/18"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "108.162.192.0/18"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["131.0.72.0/22"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "131.0.72.0/22"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["141.101.64.0/18"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "141.101.64.0/18"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["162.158.0.0/15"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "162.158.0.0/15"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["172.64.0.0/13"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "172.64.0.0/13"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["173.245.48.0/20"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "173.245.48.0/20"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["188.114.96.0/20"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "188.114.96.0/20"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["190.93.240.0/20"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "190.93.240.0/20"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["197.234.240.0/22"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "197.234.240.0/22"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.aws_vpc_security_group_ingress_rule.https_from_cloudflare["198.41.128.0/17"] will be created
+  + resource "aws_vpc_security_group_ingress_rule" "https_from_cloudflare" {
+      + arn                    = (known after apply)
+      + cidr_ipv4              = "198.41.128.0/17"
+      + description            = "HTTPS from Cloudflare"
+      + from_port              = 443
+      + id                     = (known after apply)
+      + ip_protocol            = "tcp"
+      + region                 = "eu-west-1"
+      + security_group_id      = (known after apply)
+      + security_group_rule_id = (known after apply)
+      + tags                   = {}
+      + tags_all               = {
+          + "Environment" = "staging"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + to_port                = 443
+    }
+
+  # module.edge.cloudflare_custom_hostname.merchant["pay.staging.northwind-coffee.example"] will be created
+  + resource "cloudflare_custom_hostname" "merchant" {
+      + created_at                  = (known after apply)
+      + custom_origin_server        = "alb.staging.zenith.example"
+      + hostname                    = "pay.staging.northwind-coffee.example"
+      + id                          = (known after apply)
+      + ownership_verification      = (known after apply)
+      + ownership_verification_http = (known after apply)
+      + ssl                         = {
+          + bundle_method         = "ubiquitous"
+          + certificate_authority = (known after apply)
+          + method                = "txt"
+          + type                  = "dv"
+        }
+      + status                      = (known after apply)
+      + verification_errors         = (known after apply)
+      + zone_id                     = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_custom_hostname_fallback_origin.this will be created
+  + resource "cloudflare_custom_hostname_fallback_origin" "this" {
+      + created_at = (known after apply)
+      + errors     = (known after apply)
+      + id         = (known after apply)
+      + origin     = "alb.staging.zenith.example"
+      + status     = (known after apply)
+      + updated_at = (known after apply)
+      + zone_id    = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_dns_record.acm_validation["alb.staging.zenith.example"] will be created
+  + resource "cloudflare_dns_record" "acm_validation" {
+      + comment             = "ACM validation for alb.staging.zenith.example"
+      + comment_modified_on = (known after apply)
+      + content             = (known after apply)
+      + created_on          = (known after apply)
+      + id                  = (known after apply)
+      + meta                = (known after apply)
+      + modified_on         = (known after apply)
+      + name                = (known after apply)
+      + proxiable           = (known after apply)
+      + proxied             = false
+      + settings            = (known after apply)
+      + tags                = (known after apply)
+      + tags_modified_on    = (known after apply)
+      + ttl                 = 60
+      + type                = (known after apply)
+      + zone_id             = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_dns_record.acm_validation["checkout.staging.zenith.example"] will be created
+  + resource "cloudflare_dns_record" "acm_validation" {
+      + comment             = "ACM validation for checkout.staging.zenith.example"
+      + comment_modified_on = (known after apply)
+      + content             = (known after apply)
+      + created_on          = (known after apply)
+      + id                  = (known after apply)
+      + meta                = (known after apply)
+      + modified_on         = (known after apply)
+      + name                = (known after apply)
+      + proxiable           = (known after apply)
+      + proxied             = false
+      + settings            = (known after apply)
+      + tags                = (known after apply)
+      + tags_modified_on    = (known after apply)
+      + ttl                 = 60
+      + type                = (known after apply)
+      + zone_id             = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_dns_record.alb will be created
+  + resource "cloudflare_dns_record" "alb" {
+      + comment             = "ALB created by the AWS Load Balancer Controller"
+      + comment_modified_on = (known after apply)
+      + content             = "stub-alb-not-deployed.eu-west-1.elb.amazonaws.com"
+      + created_on          = (known after apply)
+      + id                  = (known after apply)
+      + meta                = (known after apply)
+      + modified_on         = (known after apply)
+      + name                = "alb.staging.zenith.example"
+      + proxiable           = (known after apply)
+      + proxied             = true
+      + settings            = (known after apply)
+      + tags                = (known after apply)
+      + tags_modified_on    = (known after apply)
+      + ttl                 = 1
+      + type                = "CNAME"
+      + zone_id             = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_dns_record.checkout will be created
+  + resource "cloudflare_dns_record" "checkout" {
+      + content          = "alb.staging.zenith.example"
+      + created_on       = (known after apply)
+      + id               = (known after apply)
+      + meta             = (known after apply)
+      + modified_on      = (known after apply)
+      + name             = "checkout.staging.zenith.example"
+      + proxiable        = (known after apply)
+      + proxied          = true
+      + settings         = (known after apply)
+      + tags             = (known after apply)
+      + tags_modified_on = (known after apply)
+      + ttl              = 1
+      + type             = "CNAME"
+      + zone_id          = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_dns_record.customers will be created
+  + resource "cloudflare_dns_record" "customers" {
+      + comment             = "CNAME target for merchant custom hostnames"
+      + comment_modified_on = (known after apply)
+      + content             = "alb.staging.zenith.example"
+      + created_on          = (known after apply)
+      + id                  = (known after apply)
+      + meta                = (known after apply)
+      + modified_on         = (known after apply)
+      + name                = "customers.staging.zenith.example"
+      + proxiable           = (known after apply)
+      + proxied             = true
+      + settings            = (known after apply)
+      + tags                = (known after apply)
+      + tags_modified_on    = (known after apply)
+      + ttl                 = 1
+      + type                = "CNAME"
+      + zone_id             = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_zone_setting.always_use_https will be created
+  + resource "cloudflare_zone_setting" "always_use_https" {
+      + editable       = (known after apply)
+      + enabled        = (known after apply)
+      + id             = (known after apply)
+      + modified_on    = (known after apply)
+      + setting_id     = "always_use_https"
+      + time_remaining = (known after apply)
+      + value          = "on"
+      + zone_id        = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_zone_setting.min_tls_version will be created
+  + resource "cloudflare_zone_setting" "min_tls_version" {
+      + editable       = (known after apply)
+      + enabled        = (known after apply)
+      + id             = (known after apply)
+      + modified_on    = (known after apply)
+      + setting_id     = "min_tls_version"
+      + time_remaining = (known after apply)
+      + value          = "1.2"
+      + zone_id        = "00000000000000000000000000000001"
+    }
+
+  # module.edge.cloudflare_zone_setting.ssl will be created
+  + resource "cloudflare_zone_setting" "ssl" {
+      + editable       = (known after apply)
+      + enabled        = (known after apply)
+      + id             = (known after apply)
+      + modified_on    = (known after apply)
+      + setting_id     = "ssl"
+      + time_remaining = (known after apply)
+      + value          = "strict"
+      + zone_id        = "00000000000000000000000000000001"
     }
 
   # module.eks.module.eks.data.aws_eks_addon_version.this["coredns"] will be read during apply
@@ -3717,7 +4273,25 @@ Terraform will perform the following actions:
       + id = (known after apply)
     }
 
-Plan: 124 to add, 0 to change, 0 to destroy.
+Plan: 153 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + alb_security_group_id      = (known after apply)
+  + certificate_arn            = (known after apply)
+  + merchant_ownership_records = {
+      + "pay.staging.northwind-coffee.example" = (known after apply)
+    }
+
+Warning: Resource Destruction Considerations
+
+  with module.edge.cloudflare_zone_setting.ssl,
+  on ../../modules/edge/main.tf line 54, in resource "cloudflare_zone_setting" "ssl":
+  54: resource "cloudflare_zone_setting" "ssl" {
+
+This resource cannot be destroyed from Terraform. If you create this
+resource, it will be present in the API until manually deleted.
+
+(and 2 more similar warnings elsewhere)
 
 ─────────────────────────────────────────────────────────────────────────────
 

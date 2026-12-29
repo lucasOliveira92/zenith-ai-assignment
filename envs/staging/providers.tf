@@ -15,3 +15,7 @@ provider "aws" {
     }
   }
 }
+
+# Token from the CLOUDFLARE_API_TOKEN environment variable, never in tfvars.
+# Plan needs no token (provider 5.24.0 makes no API calls during plan).
+provider "cloudflare" {}

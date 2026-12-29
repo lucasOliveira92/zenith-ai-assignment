@@ -84,3 +84,17 @@ resource "aws_secretsmanager_secret_version" "database" {
     ignore_changes = [secret_string]
   }
 }
+
+# Cloudflare in front of the ALB, plus the ALB's certificate and security
+# group (referenced by the Ingress).
+module "edge" {
+  source = "../../modules/edge"
+
+  zone_id            = var.cloudflare_zone_id
+  zone_name          = var.zone_name
+  alb_dns_name       = var.alb_dns_name
+  merchant_hostnames = var.merchant_hostnames
+  waf_enabled        = var.waf_enabled
+  vpc_id             = module.network.vpc_id
+  vpc_cidr           = var.vpc_cidr
+}

@@ -20,3 +20,16 @@ postgres = {
   database = "checkout"
   username = "checkout_api"
 }
+
+# Placeholder zone ID (no real Cloudflare account); see README "Stubs".
+cloudflare_zone_id = "00000000000000000000000000000002"
+zone_name          = "prod.zenith.example"
+
+# STUB until the first ingress deploy creates the ALB; see README "Stubs".
+alb_dns_name = "stub-alb-not-deployed.eu-west-1.elb.amazonaws.com"
+
+# STUB merchant (fictional); see README "Stubs".
+merchant_hostnames = ["pay.northwind-coffee.example"]
+
+# WAF managed rulesets (Cloudflare Managed, OWASP Core) in prod only.
+waf_enabled = true

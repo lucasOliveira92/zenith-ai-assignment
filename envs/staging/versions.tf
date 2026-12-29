@@ -5,5 +5,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    # Exact pin, same as modules/edge (5.25.0+ breaks offline plans).
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "5.24.0"
+    }
   }
 }

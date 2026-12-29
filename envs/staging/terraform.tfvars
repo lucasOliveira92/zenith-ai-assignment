@@ -20,3 +20,16 @@ postgres = {
   database = "checkout"
   username = "checkout_api"
 }
+
+# Placeholder zone ID (no real Cloudflare account); see README "Stubs".
+cloudflare_zone_id = "00000000000000000000000000000001"
+zone_name          = "staging.zenith.example"
+
+# STUB until the first ingress deploy creates the ALB; see README "Stubs".
+alb_dns_name = "stub-alb-not-deployed.eu-west-1.elb.amazonaws.com"
+
+# STUB merchant (fictional); see README "Stubs".
+merchant_hostnames = ["pay.staging.northwind-coffee.example"]
+
+# No WAF in staging; the reason and the risk are in docs/part-2-infrastructure.md.
+waf_enabled = false

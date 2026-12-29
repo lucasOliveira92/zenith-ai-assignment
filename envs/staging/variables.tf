@@ -64,3 +64,29 @@ variable "postgres" {
     username = string
   })
 }
+
+variable "cloudflare_zone_id" {
+  description = "Cloudflare zone ID of this environment's zone."
+  type        = string
+}
+
+variable "zone_name" {
+  description = "Cloudflare zone name, e.g. prod.zenith.example."
+  type        = string
+}
+
+variable "alb_dns_name" {
+  description = "AWS hostname of the ALB created by the Load Balancer Controller for the Ingress. Set after the first ingress deploy."
+  type        = string
+}
+
+variable "merchant_hostnames" {
+  description = "Merchant domains served through Cloudflare for SaaS custom hostnames."
+  type        = list(string)
+  default     = []
+}
+
+variable "waf_enabled" {
+  description = "Deploy the Cloudflare WAF managed rulesets on the zone."
+  type        = bool
+}
