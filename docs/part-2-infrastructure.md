@@ -346,3 +346,111 @@ The controller policies are built inside the community module and not
 exposed, so the plan output is their check. Mutations (`aws:kms`,
 `aws:SourceAccount = "*"`, `default` instead of `kube-system`) fail the
 matching runs; an unsuppressed second secret still raised `AWS-0098`.
+
+## Cloudflare edge and ingress
+
+`modules/edge`, called from `envs/staging` and `envs/prod`, and
+`k8s/checkout-api/ingress.yaml`. Cloudflare sits in front of an ALB that the
+AWS Load Balancer Controller creates from the Ingress.
+
+**Names** (staging: same pattern under `staging.zenith.example`):
+
+| Name | Points to | Purpose |
+|---|---|---|
+| Zone `prod.zenith.example` | | One Cloudflare zone per env |
+| `checkout.prod.zenith.example` | `alb.…` | Zenith's own checkout hostname |
+| `customers.prod.zenith.example` | `alb.…` | What merchants point their domain at (CNAME target) |
+| `alb.prod.zenith.example` | the ALB's AWS hostname | The only name leading to AWS |
+| `pay.northwind-coffee.example` | `customers.…` (merchant's DNS) | Stub merchant hostname (fictional) |
+
+| Setting | Value | Why |
+|---|---|---|
+| Zones | One per env | Staging and prod are isolated, and "no WAF in staging" is built into the setup rather than an exclusion rule. A subdomain as its own zone is an Enterprise feature ([subdomain setup](https://developers.cloudflare.com/dns/zone-setups/subdomain-setup/)); chosen for readable names. |
+| WAF | Prod only: Cloudflare Managed and OWASP Core rulesets, Cloudflare's default actions, on every request (`expression = "true"`) | The brief sets no rule requirements, so sensible defaults. Each rule has a `ref` so rule IDs stay stable ([rule ID changes](https://developers.cloudflare.com/terraform/troubleshooting/rule-id-changes/)). |
+| Merchant hostnames | Cloudflare for SaaS custom hostname, `custom_origin_server = alb.<zone>`, certificate `method = "txt"`, `type = "dv"` | With a custom origin, Cloudflare connects to the ALB with the origin's name as SNI; with the fallback origin it would send the merchant's hostname ([connection details](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/reference/connection-details/)), which our certificate can't match. TXT validation lets the certificate be issued before the merchant moves traffic ([validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/security/certificate-management/issue-and-validate/validate-certificates/)). The fallback origin (`alb.<zone>`) exists because Cloudflare for SaaS requires one. |
+| Edge TLS | `ssl = strict`, `always_use_https = on`, `min_tls_version = 1.2` | Full (strict) verifies the ALB certificate. It connects to the origin over HTTP for HTTP requests ([Full strict](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)), so the edge redirect is what keeps plain HTTP from reaching the ALB. |
+| ALB certificate | ACM public certificate for `alb.<zone>` and `checkout.<zone>`, DNS-validated through a DNS-only Cloudflare record | The names Cloudflare connects with; narrower than a wildcard. ACM renews it "as long as the certificate is in use and your CNAME record remains in place" ([DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)); no private key in Terraform state. Full (strict) trusts public CAs, and Amazon Root CA 1–4 are in Cloudflare's [`cfssl_trust`](https://github.com/cloudflare/cfssl_trust) bundle (checked). No additional charge ([ACM pricing](https://aws.amazon.com/certificate-manager/pricing/)). |
+| ALB security group | Inbound 443 from Cloudflare's 15 IPv4 ranges only; outbound only to the VPC on 8080 | The ALB can't be reached directly from the internet. Ranges pinned from [cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4) (retrieved 2026-12-28) and refreshed by hand when Cloudflare changes them. |
+| Tenant validation | The app's job | One catch-all Ingress rule with no host; the app identifies the merchant from the `Host` header and rejects unknown hostnames. |
+
+**No WAF in staging.** Required by the brief. Design assumptions: staging
+has no real merchant traffic and holds no real merchant data. Without a WAF,
+test traffic (including security tests) isn't blocked or altered by WAF
+rules. The risk: staging is reachable through Cloudflare without WAF
+filtering, so an exploitable bug in a build under test is exposed until it
+reaches prod, and WAF false positives are only seen in prod. Its ALB still
+accepts Cloudflare traffic only.
+
+**Ingress (HTTPS only).** Input for Part 4, where ArgoCD deploys it; the
+certificate ARN and security group ID come from `terraform output` per env.
+
+| Annotation | Value | Why |
+|---|---|---|
+| `scheme` | `internet-facing` | Controller default is `internal`; Cloudflare must reach it |
+| `listen-ports` | `[{"HTTPS": 443}]` | No port-80 listener |
+| `ssl-policy` | `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` | AWS's recommended policy, TLS 1.2/1.3 ([TLS policies](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html)); the controller default is `ELBSecurityPolicy-2016-08` ([annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/)), which allows TLS 1.0. Cloudflare's [origin cipher suites](https://developers.cloudflare.com/ssl/origin-configuration/cipher-suites/) overlap with it. |
+| `security-groups` | ours, from Terraform | Without it, the controller creates a group open to `inbound-cidrs`, default `0.0.0.0/0` |
+| `manage-backend-security-group-rules` | `"true"` | With our own group, the controller otherwise leaves the node/pod rules to us |
+| `target-type` | `ip` | Straight to pod IPs |
+| `healthcheck-path` | `/healthz` | Part 4's health endpoint |
+
+**TLS ends at the ALB.** The ALB-to-pod hop is HTTP inside the VPC, allowed
+only from the ALB's security groups. For this exercise that is enough; for a
+more complex architecture we would likely use a service mesh such as Istio
+for mutual TLS between services. The other option was ALB re-encryption
+(`backend-protocol: HTTPS`): every pod would need to serve TLS, which is more
+work than the assets bucket's single policy, hence the inconsistency with
+Part 1 (the pod-to-S3 hop still requires TLS 1.2+).
+
+**ALB hostname bootstrap.** The controller creates the ALB, so Terraform
+can't know its hostname. `alb_dns_name` is a stub in tfvars until the first
+ingress deploy; then the real hostname goes in and a second `apply` points
+`alb.<zone>` at it.
+
+**Provider pinned to 5.24.0.** 5.25.0 added a plan-time API call to
+`cloudflare_ruleset` (a dry run of the rules) that crashes the provider when
+the API can't be reached (observed on 5.25.0, 5.28.1, 5.29.0 and 5.30.0;
+the versions tested from 5.0.0 to 5.24.0 plan offline). With 5.24.0, offline
+plans need no Cloudflare token or stand-in. Nothing we use needs a newer
+version; the one later fix that applies to our records (comparing CNAME
+values with a trailing dot, fixed in 5.29.0) is handled by trimming the dot
+from ACM's validation values.
+
+**Trivy.** Clean, scanning Terraform only (`--misconfig-scanners terraform`):
+by default Trivy also scans example Kubernetes YAML inside the downloaded EKS
+module (`.terraform/modules/…/examples/`), which isn't ours. Trivy's
+`AWS-0107` flags `0.0.0.0/0` on port 22 but not on 443 (tested), so the
+module test is what guards "Cloudflare only". A mutation (port 22 and
+`0.0.0.0/0`) was flagged at `modules/edge/alb.tf`, so the module is scanned.
+The Ingress is valid against the Kubernetes 1.37 schema (`kubeconform
+-strict`) and clean in Trivy.
+
+**Tests** (`modules/edge/tests/edge.tftest.hcl`, 10 plan-only runs, no
+Cloudflare token):
+
+| Run | Guards against |
+|---|---|
+| `waf_managed_rulesets_when_enabled` / `no_waf_when_disabled` | Wrong or missing rulesets, rules scoped to some hosts, WAF in staging |
+| `https_only_zone_settings` | SSL mode other than strict, no HTTPS redirect, TLS below 1.2 |
+| `dns_and_merchants_go_through_alb_record` | Records not proxied, merchant hostnames without the custom origin |
+| `certificate_covers_names_cloudflare_connects_with` | Missing names, wildcard certificate |
+| `acm_validation_record_has_no_trailing_dot` | Trailing dot in validation records (5.24.0 predates the 5.29.0 fix) |
+| `alb_accepts_https_from_cloudflare_only` | Ports other than 443, `0.0.0.0/0`, outbound beyond the app port in the VPC |
+| `rejects_*` (3 runs) | Non-ALB hostname, invalid zone ID, zone name with trailing dot |
+
+Checked by keeping the trailing dot, scoping the WAF to one host, adding
+`0.0.0.0/0`, removing the custom origin, setting SSL to `full`, opening port
+80 and using a wildcard certificate: the matching runs fail.
+
+**Stubs and manual steps.**
+
+- Zone IDs (placeholders), `alb_dns_name` (see bootstrap), merchant
+  `pay.northwind-coffee.example` (fictional; never verified, so it would stay
+  pending after apply).
+- The merchant's ownership TXT record is a Terraform output
+  (`merchant_ownership_records`); the certificate validation TXT record is
+  not exposed by provider 5.24.0 and comes from Cloudflare's dashboard or API.
+- Cloudflare's "Automatic SSL/TLS" must be set to `custom` once per zone
+  before the TLS mode is managed by hand ([Full strict](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/));
+  provider 5.24.0 has no resource for it.
+- The Cloudflare API token comes from `CLOUDFLARE_API_TOKEN`, never tfvars.
