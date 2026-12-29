@@ -9,12 +9,12 @@ variable "account_id" {
 }
 
 variable "github_repository" {
-  description = "GitHub repository allowed to assume the role, as owner/name."
+  description = "GitHub repository allowed to assume the role, as owner@owner-id/name@repo-id: the immutable OIDC subject format GitHub uses for repositories created after 2026-07-15."
   type        = string
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", var.github_repository))
-    error_message = "github_repository must be owner/name."
+    condition     = can(regex("^[A-Za-z0-9-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$", var.github_repository))
+    error_message = "github_repository must be owner@owner-id/name@repo-id (immutable OIDC subject format), e.g. octo-org@123456/octo-repo@456789."
   }
 }
 
