@@ -14,7 +14,7 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | `examples/assets` | Offline plan harness for Part 1's `modules/assets` |
 | `k8s/checkout-api` | Ingress (HTTPS only), deployed by ArgoCD in Part 4 |
 | `scripts/` | Offline plan script and its local STS stand-in |
-| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md) |
+| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md) |
 | `docs/plans/` | Committed plan output for each root module |
 
 ## Requirements
