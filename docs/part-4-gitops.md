@@ -37,6 +37,9 @@ on that file is the deployment history.
 - **One pushing job at a time** (`concurrency: gitops-push`); `promote.sh`
   rebases and retries if another promotion pushed first.
 
+A person creates the `v*` tag (`git tag`, or a GitHub release) on a commit
+`main` already built; the environment approvals still gate each step after.
+
 *Tradeoff:* a release needs two actions (merge, then tag). In exchange, the
 version that reaches prod is always an explicit, readable decision.
 
@@ -69,6 +72,13 @@ chart we install) set a GitHub commit status on the deploy commit, and the
 gate waits for it. That needs a GitHub App and its key in the cluster; it is
 not configured here.
 
+*Alternative, no GitHub App:* the gate polls the app through its public URL
+(Cloudflare, then the ALB) until 20 responses in a row report the new
+version, which needs a `/version` endpoint. Mid-canary that is unlikely by
+chance (0.5^20 at 50% weight), so it means the canary reached 100%. The
+cost: an aborted canary is only noticed at the timeout (about 15 minutes),
+not when Argo CD marks it Degraded.
+
 ## Rollback
 
 Two layers:
@@ -81,7 +91,9 @@ Two layers:
 After an abort, users are already on the old version but Git still names the
 bad one; the Git rollback makes Git match what is running.
 
-**One command:** `./scripts/rollback.sh prod`. It picks the newest version
+**One command:** `./scripts/rollback.sh prod`, or in GitHub: Actions → ci →
+**Run workflow** → `prod` (the `rollback` job runs the same script, and the
+run log records who rolled back). It picks the newest version
 older than the current one with a `healthy/prod/<version>` tag, copies that
 version's exact tag and digest into the overlay, deletes the healthy tag of
 the version being left, and commits `rollback(prod): checkout-api 1.3.2@sha256:…`.

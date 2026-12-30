@@ -154,7 +154,7 @@ Bootstrap order:
 4. A `v1.4.0` tag names that same image `1.4.0`. After an approval, CI commits
    the version and digest to the environment's overlay; Argo CD syncs it and
    the Rollout runs a canary. A health gate then marks it known-good, or rolls
-   it back (`./scripts/rollback.sh <env>`). Staging first, then prod with its
+   it back (`./scripts/rollback.sh <env>`, or Actions → ci → Run workflow). Staging first, then prod with its
    own approval and gate.
 5. Staging and prod nodes pull the same image from the shared ECR (pull is
    granted to those two accounts only), so what was tested in staging is what
