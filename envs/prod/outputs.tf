@@ -1,4 +1,4 @@
-# Values the Ingress manifest needs (gitops/apps/checkout-api/base/ingress.yaml).
+# Values the Ingress needs (gitops/apps/checkout-api/overlays/prod/kustomization.yaml).
 output "certificate_arn" {
   description = "ACM certificate for the ALB's HTTPS listener."
   value       = module.edge.certificate_arn

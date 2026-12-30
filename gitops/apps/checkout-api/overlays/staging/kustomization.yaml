@@ -28,3 +28,12 @@ patches:
       - op: replace
         path: /spec/dataFrom/0/extract/key
         value: zenith-staging/checkout-api/database
+  # STUB: known only after `terraform apply` in envs/staging.
+  - target: { kind: Ingress, name: checkout-api }
+    patch: |
+      - op: replace
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1certificate-arn
+        value: "<terraform output certificate_arn>"
+      - op: replace
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1security-groups
+        value: "<terraform output alb_security_group_id>"
