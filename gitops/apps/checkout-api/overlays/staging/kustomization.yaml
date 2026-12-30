@@ -9,8 +9,8 @@ images:
     newName: 333333333333.dkr.ecr.eu-west-1.amazonaws.com/checkout-api # shared ECR
     # Set by scripts/promote.sh (deploy or rollback commits). 0.0.0 with a
     # zero digest means nothing has been promoted yet.
-    newTag: "0.2.0"
-    digest: sha256:6578d9e6c3c092eace71dc035769cc7dd62075a26be347a84a8264ec7ae1cc52
+    newTag: "0.1.0"
+    digest: sha256:832b9a1050b1e07a340c6e56aef94d734773c02959841f43ce0df73a309cda54
 patches:
   # Kustomize's replicas field doesn't know the Rollout kind, so a patch.
   - target: { kind: Rollout, name: checkout-api }
