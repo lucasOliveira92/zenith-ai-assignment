@@ -6,6 +6,7 @@
 #   push tag v1.4.0                   -> tag that image 1.4.0, then
 #       staging: approval -> deploy commit -> health gate (fail: rollback)
 #       prod:    approval -> deploy commit -> health gate (fail: rollback)
+#   Run workflow (Actions tab)        -> rollback: scripts/rollback.sh <env>
 #
 # STUBS: there is no AWS account or cluster behind this repo. Steps that need
 # one print what they would do; the real commands are kept, commented, under
@@ -18,6 +19,13 @@ on:
     branches: [main]
     paths: ["app/**", ".github/workflows/ci.yml"]
     tags: ["v*.*.*"] # path filters don't apply to tag pushes
+  # Manual rollback button: Actions > ci > Run workflow, pick the environment.
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment to roll back to its previous healthy version
+        type: choice
+        options: [staging, prod]
 
 permissions:
   contents: read
@@ -31,7 +39,7 @@ env:
 jobs:
   # ---------------------------------------------------------------- main
   build:
-    if: github.ref_type == 'branch'
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-24.04-arm # native arm64: nodes are Graviton
     permissions:
       contents: read
@@ -82,7 +90,7 @@ jobs:
   # The semver tag names an image main already built and scanned; nothing is
   # rebuilt, so what was tested is byte-for-byte what ships.
   release:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -243,3 +251,26 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           scripts/rollback.sh prod
+
+  # ---------------------------------------------------------------- manual
+  # ROLLBACK, by hand: the same script the gates run, so the result is the
+  # same rollback(<env>) commit. No approval: it only restores a version that
+  # already passed this environment's gate, and speed matters in an incident.
+  # The run log records who rolled back and when.
+  rollback:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: gitops-push
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+          fetch-depth: 0
+      - env:
+          TARGET_ENV: ${{ inputs.env }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/rollback.sh "$TARGET_ENV"
