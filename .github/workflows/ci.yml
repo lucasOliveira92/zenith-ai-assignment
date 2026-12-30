@@ -1,0 +1,246 @@
+# checkout-api: build once, promote the same image digest through staging and
+# prod. Git is the deploy interface: a promotion is a commit to the overlay
+# Argo CD watches, a rollback is another commit (docs/part-4-gitops.md).
+#
+#   push to main (app/ or this file) -> build, test, scan, publish sha-<7>
+#   push tag v1.4.0                   -> tag that image 1.4.0, then
+#       staging: approval -> deploy commit -> health gate (fail: rollback)
+#       prod:    approval -> deploy commit -> health gate (fail: rollback)
+#
+# STUBS: there is no AWS account or cluster behind this repo. Steps that need
+# one print what they would do; the real commands are kept, commented, under
+# each stub. Everything else (build, test, scan, approvals, deploy and
+# rollback commits, healthy tags) runs for real.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/ci.yml"]
+    tags: ["v*.*.*"] # path filters don't apply to tag pushes
+
+permissions:
+  contents: read
+
+env:
+  ECR_REPO: 333333333333.dkr.ecr.eu-west-1.amazonaws.com/checkout-api # shared account (STUB ID)
+  # Branch Argo CD watches. main in real use; the demo runs set the
+  # GITOPS_BRANCH repository variable to pipeline-demo to keep main clean.
+  GITOPS_BRANCH: ${{ vars.GITOPS_BRANCH || 'main' }}
+
+jobs:
+  # ---------------------------------------------------------------- main
+  build:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-24.04-arm # native arm64: nodes are Graviton
+    permissions:
+      contents: read
+      id-token: write # OIDC to the CI role (Part 2), which trusts main and v* only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.5 # same as the Dockerfile's builder
+          cache: false
+      - name: Test
+        working-directory: app
+        run: |
+          go vet ./...
+          go test ./...
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app
+          file: app/Dockerfile
+          platforms: linux/arm64
+          load: true # into the local daemon, so Trivy scans before anything is pushed
+          tags: ${{ env.ECR_REPO }}:sha-${{ github.sha }}
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - name: Scan
+        run: >
+          trivy image --image-src docker --exit-code 1 --severity HIGH,CRITICAL
+          "$ECR_REPO:sha-$GITHUB_SHA"
+
+      # ECR tags are immutable (Part 2): sha-<7> is written once, never moved.
+      - name: Publish sha-<7> (STUB)
+        run: |
+          short=${GITHUB_SHA::7}
+          echo "would push $ECR_REPO:sha-$short"
+          # Real:
+          #   (configure-aws-credentials with role-to-assume: vars.AWS_CI_ROLE_ARN,
+          #    then amazon-ecr-login, as in Part 3's corrected workflow)
+          #   docker tag "$ECR_REPO:sha-$GITHUB_SHA" "$ECR_REPO:sha-$short"
+          #   docker push "$ECR_REPO:sha-$short"
+
+  # ---------------------------------------------------------------- v* tag
+  # The semver tag names an image main already built and scanned; nothing is
+  # rebuilt, so what was tested is byte-for-byte what ships.
+  release:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - id: v
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag must be vMAJOR.MINOR.PATCH"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - id: publish
+        name: Tag sha-<7> as <version> (STUB)
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          short=${GITHUB_SHA::7}
+          echo "would tag $ECR_REPO:sha-$short as $VERSION"
+          # Stand-in digest, derived from the commit so every run of one tag agrees.
+          echo "digest=sha256:$(printf '%s' "$GITHUB_SHA" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # Real (after configure-aws-credentials, as in build):
+          #   manifest=$(aws ecr batch-get-image --repository-name checkout-api \
+          #     --image-ids imageTag=sha-$short --query 'images[0].imageManifest' --output text)
+          #   aws ecr put-image --repository-name checkout-api --image-tag "$VERSION" \
+          #     --image-manifest "$manifest"
+          #   digest=$(aws ecr describe-images --repository-name checkout-api \
+          #     --image-ids imageTag="$VERSION" --query 'imageDetails[0].imageDigest' --output text)
+          #   echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  # APPROVAL GATE: `environment: staging` holds this job until a required
+  # reviewer clicks Approve (Settings > Environments > staging). The job only
+  # writes to Git; it has no AWS credentials.
+  deploy-staging:
+    needs: release
+    environment: staging
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: gitops-push # one pushing job at a time; running ones are never cancelled
+    outputs:
+      commit: ${{ steps.promote.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+          fetch-depth: 0
+      - id: promote
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          DIGEST: ${{ needs.release.outputs.digest }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/promote.sh staging "$VERSION" "$DIGEST"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # HEALTH GATE: the release passes when Argo CD reports checkout-api synced to
+  # the deploy commit and Healthy, which for a Rollout means every canary step
+  # and analysis passed. Pass: tag the commit healthy/staging/<version>, the
+  # list rollback.sh picks from. Fail: roll back, then fail the run so prod is
+  # never offered.
+  gate-staging:
+    needs: [release, deploy-staging]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: gitops-push
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+          fetch-depth: 0
+      - name: Health gate (STUB)
+        id: health
+        env:
+          RESULT: ${{ vars.HEALTH_GATE_STUB || 'pass' }} # repository variable: pass | fail
+        run: |
+          echo "stub health gate: $RESULT"
+          [[ $RESULT == pass ]]
+          # Real: a job that can reach Argo CD (the cluster endpoint is private,
+          # so a runner inside the VPC), e.g.
+          #   argocd app wait checkout-api --sync --health --timeout 900
+          #   test "$(argocd app get checkout-api -o json | jq -r .status.sync.revision)" \
+          #     = "${{ needs.deploy-staging.outputs.commit }}"
+      - name: Mark healthy
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          COMMIT: ${{ needs.deploy-staging.outputs.commit }}
+        run: |
+          git tag "healthy/staging/$VERSION" "$COMMIT"
+          git push origin "healthy/staging/$VERSION"
+      # ROLLBACK: back to the newest older healthy version's digest, as a Git
+      # commit Argo CD syncs. The Rollout has usually aborted on its own already
+      # (failed analysis); this makes Git match what is running.
+      - name: Roll back
+        if: failure() && steps.health.outcome == 'failure'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/rollback.sh staging
+
+  # Prod: same shape, its own approval (Settings > Environments > prod) and
+  # gate. Offered only after staging's gate passed for this version.
+  deploy-prod:
+    needs: [release, gate-staging]
+    environment: prod
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: gitops-push
+    outputs:
+      commit: ${{ steps.promote.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+          fetch-depth: 0
+      - id: promote
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          DIGEST: ${{ needs.release.outputs.digest }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/promote.sh prod "$VERSION" "$DIGEST"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  gate-prod:
+    needs: [release, deploy-prod]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: gitops-push
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+          fetch-depth: 0
+      - name: Health gate (STUB)
+        id: health
+        env:
+          RESULT: ${{ vars.HEALTH_GATE_STUB || 'pass' }}
+        run: |
+          echo "stub health gate: $RESULT"
+          [[ $RESULT == pass ]]
+          # Real: as in gate-staging, against the prod cluster's Argo CD.
+      - name: Mark healthy
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          COMMIT: ${{ needs.deploy-prod.outputs.commit }}
+        run: |
+          git tag "healthy/prod/$VERSION" "$COMMIT"
+          git push origin "healthy/prod/$VERSION"
+      - name: Roll back
+        if: failure() && steps.health.outcome == 'failure'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/rollback.sh prod
