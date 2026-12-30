@@ -6,6 +6,11 @@ metadata:
 spec:
   replicas: 2 # overlays set the per-env count
   revisionHistoryLimit: 5
+  # Going back to a recent release skips the canary steps: it already passed
+  # them (rollback.sh). Counted in ReplicaSets created since the target, so
+  # roughly the last 3 releases.
+  rollbackWindow:
+    revisions: 3
   selector:
     matchLabels:
       app.kubernetes.io/name: checkout-api

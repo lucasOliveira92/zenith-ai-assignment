@@ -7,7 +7,8 @@ resources:
 images:
   - name: checkout-api
     newName: 333333333333.dkr.ecr.eu-west-1.amazonaws.com/checkout-api # shared ECR
-    # STUB until the first release is promoted: no image has been published.
+    # Set by scripts/promote.sh (deploy or rollback commits). 0.0.0 with a
+    # zero digest means nothing has been promoted yet.
     newTag: "0.0.0"
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 patches:
