@@ -350,7 +350,7 @@ matching runs; an unsuppressed second secret still raised `AWS-0098`.
 ## Cloudflare edge and ingress
 
 `modules/edge`, called from `envs/staging` and `envs/prod`, and
-`k8s/checkout-api/ingress.yaml`. Cloudflare sits in front of an ALB that the
+`gitops/apps/checkout-api/base/ingress.yaml`. Cloudflare sits in front of an ALB that the
 AWS Load Balancer Controller creates from the Ingress.
 
 **Names** (staging: same pattern under `staging.zenith.example`):

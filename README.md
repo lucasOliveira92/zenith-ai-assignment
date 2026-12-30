@@ -12,8 +12,9 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | `envs/shared` | Shared-services account: ECR, GitHub OIDC CI push role |
 | `envs/staging`, `envs/prod` | Network, EKS + Karpenter, assets bucket + IRSA role, platform roles, Cloudflare edge |
 | `examples/assets` | Offline plan harness for Part 1's `modules/assets` |
-| `k8s/checkout-api` | Ingress (HTTPS only), deployed by ArgoCD in Part 4 |
-| `scripts/` | Offline plan script and its local STS stand-in |
+| `app/` | checkout-api demo service (Go) |
+| `gitops/` | Argo CD app-of-apps: add-ons, platform configuration, checkout-api canary (Part 4) |
+| `scripts/` | Offline plan script and its local STS stand-in; GitOps checks |
 | `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md) |
 | `docs/plans/` | Committed plan output for each root module |
 
@@ -25,6 +26,8 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | Python 3 | 3.15.3 | Offline plans only (standard library) |
 | Trivy | 0.77.0 | Checks only |
 | kubeconform | 0.8.0 | Checks only |
+| kubectl (Kustomize) | 1.36.1 (5.8.1) | Checks only |
+| kubectl-argo-rollouts | 1.11.0 | Checks only |
 
 Provider versions are fixed by the committed `.terraform.lock.hcl` files.
 No AWS or Cloudflare account is needed to validate, plan or test.
@@ -83,9 +86,8 @@ for env in shared staging prod; do
   trivy config --misconfig-scanners terraform --tf-vars "envs/$env/terraform.tfvars" "envs/$env"
 done
 
-# Kubernetes manifests
-kubeconform -strict -summary -kubernetes-version 1.37.0 k8s/
-trivy config k8s/
+# GitOps manifests: render, validate against the pinned CRDs, lint, scan
+./scripts/check-gitops.sh
 ```
 
 ## Deploy to real accounts
@@ -150,7 +152,9 @@ The workflow, ArgoCD manifests and promotion gates are Part 4.
 | ALB hostname | `alb_dns_name` | `stub-alb-not-deployed.eu-west-1.elb.amazonaws.com` | Bootstrap step 4 |
 | Merchant hostname | `merchant_hostnames` | `pay.northwind-coffee.example` (staging: `pay.staging.northwind-coffee.example`), fictional | Real merchant hostnames; never verified, so it would stay pending after apply |
 | Postgres | `postgres` | host `dummy-stub-value-that-can-go-in-code.invalid`, no database provisioned | Real database endpoint (IAM database authentication, no password) |
-| Ingress values | `k8s/checkout-api/ingress.yaml` | `<terraform output ...>` | Bootstrap step 3 |
+| Ingress values | `gitops/apps/checkout-api/base/ingress.yaml` | `<terraform output ...>` | Bootstrap step 3 |
+| Karpenter node role | `gitops/platform/<env>/karpenter.yaml` | `<terraform output karpenter_node_role_name>` | Bootstrap step 3 (Terraform adds a random suffix) |
+| checkout-api image | `gitops/apps/checkout-api/overlays/<env>` | tag `0.0.0`, all-zero digest | First promotion |
 | Offline plan stand-ins | `scripts/` | placeholder AWS credentials, local STS stand-in | Used only by `plan-offline.sh`; never in a real run |
 
 Part 1's harness has its own stubs, listed in
@@ -194,3 +198,14 @@ Part 1's harness has its own stubs, listed in
 8. **Encryption: customer-managed KMS key for assets, AWS-managed for ECR** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
 9. **Cloudflare provider pinned exactly to 5.24.0** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
 10. **Offline plans with an STS stand-in, checked against a real-account plan** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
+11. **Spot capacity in staging, on-demand only in prod.** Staging's Karpenter
+   NodePool may launch Spot instances, "available at up to a 90% discount
+   compared to On-Demand prices" ([Spot](https://aws.amazon.com/ec2/spot/)).
+   Spot instances are reclaimed with "a 2 minute notice"; through the
+   interruption queue Terraform creates, Karpenter "will begin draining the
+   node while in parallel provisioning a new node"
+   ([Karpenter disruption](https://karpenter.sh/v1.16/concepts/disruption/)).
+   *Tradeoff:* staging pods can be rescheduled at any time, so staging is less
+   stable than prod under node loss. Prod serves checkout traffic and stays
+   on-demand; the system node group is on-demand in both.
+   ([NodePools](gitops/platform/staging/karpenter.yaml))
