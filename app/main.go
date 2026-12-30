@@ -28,7 +28,7 @@ func newMux() *http.ServeMux {
 }
 
 func main() {
-	addr := ":" + envOr("PORT", "8080")
+	const addr = ":8080" // matches the Dockerfile, Rollout and Services
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           newMux(),
@@ -57,11 +57,4 @@ func main() {
 		slog.Error("shutdown failed", "err", err)
 		os.Exit(1)
 	}
-}
-
-func envOr(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
 }
