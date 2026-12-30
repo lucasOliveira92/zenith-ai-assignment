@@ -164,11 +164,10 @@ jobs:
         run: |
           echo "stub health gate: $RESULT"
           [[ $RESULT == pass ]]
-          # Real: a job that can reach Argo CD (the cluster endpoint is private,
-          # so a runner inside the VPC), e.g.
-          #   argocd app wait checkout-api --sync --health --timeout 900
-          #   test "$(argocd app get checkout-api -o json | jq -r .status.sync.revision)" \
-          #     = "${{ needs.deploy-staging.outputs.commit }}"
+          # Real: CI can't reach the private cluster, so Argo CD reports out: its
+          # built-in notifications set a GitHub commit status on the deploy
+          # commit (success when synced and Healthy, failure when Degraded), and
+          # this step waits for that status.
       - name: Mark healthy
         env:
           VERSION: ${{ needs.release.outputs.version }}
@@ -230,7 +229,7 @@ jobs:
         run: |
           echo "stub health gate: $RESULT"
           [[ $RESULT == pass ]]
-          # Real: as in gate-staging, against the prod cluster's Argo CD.
+          # Real: as in gate-staging.
       - name: Mark healthy
         env:
           VERSION: ${{ needs.release.outputs.version }}
