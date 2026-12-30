@@ -1,0 +1,23 @@
+# Root Application for prod: the only manifest applied by hand, once, after
+# Argo CD is installed (docs/part-4-gitops.md). Everything else is synced from
+# gitops/clusters/prod.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  # The root creates Applications in any project, so it is admin-level by
+  # nature (Argo CD: "App of Apps is an admin-only tool").
+  project: default
+  source:
+    repoURL: https://github.com/lucasOliveira92/zenith-ai-assignment.git
+    targetRevision: main
+    path: gitops/clusters/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

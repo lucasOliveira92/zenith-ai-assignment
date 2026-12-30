@@ -1,0 +1,20 @@
+# Wave 0: workloads. They need the add-ons (wave -2) and the platform
+# configuration (wave -1).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: checkout-api
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/lucasOliveira92/zenith-ai-assignment.git
+    targetRevision: main
+    path: gitops/apps/checkout-api/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: checkout
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

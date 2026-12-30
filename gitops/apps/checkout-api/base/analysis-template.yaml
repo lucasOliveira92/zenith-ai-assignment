@@ -1,0 +1,31 @@
+# Health gate inside the canary. Both Services are checked because ping and
+# pong swap roles every release; during a canary step each has pods, so a
+# failing canary fails one of them. Any failed measurement aborts the
+# rollout: traffic goes back to stable, Git is unchanged.
+#
+# Placeholder for the SLO-based check (error rate, P95 latency at the ALB)
+# that needs Part 5's metrics stack.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: checkout-api-healthz
+spec:
+  metrics:
+    - name: ping-healthz
+      count: 4
+      interval: 30s
+      failureLimit: 0
+      successCondition: result == "ok"
+      provider:
+        web:
+          url: http://checkout-api-ping.checkout.svc.cluster.local:8080/healthz
+          timeoutSeconds: 5
+    - name: pong-healthz
+      count: 4
+      interval: 30s
+      failureLimit: 0
+      successCondition: result == "ok"
+      provider:
+        web:
+          url: http://checkout-api-pong.checkout.svc.cluster.local:8080/healthz
+          timeoutSeconds: 5

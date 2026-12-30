@@ -1,0 +1,53 @@
+# Application capacity: Karpenter launches nodes for pods the system node
+# group can't fit.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  # STUB: Terraform generates this name with a random suffix
+  # (terraform output karpenter_node_role_name in envs/prod).
+  role: "<terraform output karpenter_node_role_name>"
+  amiSelectorTerms:
+    # Pinned: the same AL2023 release as the system node group
+    # (1.37.4-20261220). Never "latest".
+    - alias: al2023@v20261220
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: zenith-prod
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: zenith-prod
+  # Pods can't reach instance metadata, as on the system nodes.
+  metadataOptions:
+    httpTokens: required
+    httpPutResponseHopLimit: 1
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: default
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      requirements:
+        # Graviton only (README Key Decision 4): every image is arm64.
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["arm64"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+      expireAfter: 720h # nodes are replaced at least every 30 days
+  limits:
+    cpu: "64"
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 5m

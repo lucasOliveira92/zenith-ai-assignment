@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: checkout
+  labels:
+    # Pod Security "restricted", pinned to the cluster's version.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+    # The Load Balancer Controller injects readiness gates into pods here:
+    # a pod only counts as ready once its ALB target is healthy.
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled

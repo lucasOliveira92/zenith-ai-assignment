@@ -1,0 +1,29 @@
+# checkout-api in staging. The image block is the only part CI changes: a
+# promotion commit sets the release's tag and digest here (docs/part-4-gitops.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: checkout-api
+    newName: 333333333333.dkr.ecr.eu-west-1.amazonaws.com/checkout-api # shared ECR
+    # STUB until the first release is promoted: no image has been published.
+    newTag: "0.0.0"
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  # Kustomize's replicas field doesn't know the Rollout kind, so a patch.
+  - target: { kind: Rollout, name: checkout-api }
+    patch: |
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  - target: { kind: ServiceAccount, name: checkout-api }
+    patch: |
+      - op: replace
+        path: /metadata/annotations/eks.amazonaws.com~1role-arn
+        value: arn:aws:iam::111111111111:role/staging-assets-reader
+  - target: { kind: ExternalSecret, name: checkout-api-database }
+    patch: |
+      - op: replace
+        path: /spec/dataFrom/0/extract/key
+        value: zenith-staging/checkout-api/database

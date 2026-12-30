@@ -1,17 +1,18 @@
 # Ingress for checkout-api: the AWS Load Balancer Controller creates an
 # internet-facing ALB from it, HTTPS only, reachable from Cloudflare only.
 #
-# Input for Part 4 (ArgoCD deploys it); not applied on its own. The two
-# <terraform output ...> values differ per env and are only known after
-# `terraform apply` in envs/<env>; Part 4 fills them in.
+# The two <terraform output ...> values differ per env and are only known
+# after `terraform apply` in envs/<env> (README "Stubs"). After the first
+# deploy, the ALB's hostname goes into alb_dns_name in
+# envs/<env>/terraform.tfvars.
 #
-# After the first deploy, the ALB's hostname goes into alb_dns_name in
-# envs/<env>/terraform.tfvars (see README).
+# Canary: Argo Rollouts adds an alb.ingress.kubernetes.io/actions.checkout-api
+# annotation with the stable/canary weights (rollout.yaml), so the backend
+# below names that action, not a real Service.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: checkout-api
-  namespace: checkout
   annotations:
     # Cloudflare must reach it; the security group below limits who can.
     alb.ingress.kubernetes.io/scheme: internet-facing
@@ -40,6 +41,8 @@ spec:
             pathType: Prefix
             backend:
               service:
+                # rootService in rollout.yaml; "use-annotation" makes the
+                # controller read the weights from the actions annotation.
                 name: checkout-api
                 port:
-                  number: 8080
+                  name: use-annotation

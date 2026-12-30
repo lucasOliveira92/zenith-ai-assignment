@@ -1,0 +1,23 @@
+# Wave -1: platform configuration. Custom resources whose CRDs the add-ons
+# (wave -2) install; the workloads (wave 0) need them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/lucasOliveira92/zenith-ai-assignment.git
+    targetRevision: main
+    path: gitops/platform/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

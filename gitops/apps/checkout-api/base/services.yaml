@@ -1,0 +1,26 @@
+# Ping-pong canary: Argo Rollouts points one Service at the stable pods and
+# the other at the canary, and swaps their roles after each release. The
+# Ingress itself targets neither (see ingress.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-api-ping
+spec:
+  selector:
+    app.kubernetes.io/name: checkout-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout-api-pong
+spec:
+  selector:
+    app.kubernetes.io/name: checkout-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

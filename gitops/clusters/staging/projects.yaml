@@ -1,0 +1,39 @@
+# Wave -3: projects first, so every Application below has its project.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  description: Cluster add-ons and their configuration. May create cluster-wide resources (CRDs, ClusterRoles).
+  sourceRepos:
+    - https://github.com/lucasOliveira92/zenith-ai-assignment.git
+    - https://argoproj.github.io/argo-helm
+    - https://aws.github.io/eks-charts
+    - https://charts.external-secrets.io
+    - public.ecr.aws/karpenter
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: argocd }
+    - { server: https://kubernetes.default.svc, namespace: kube-system }
+    - { server: https://kubernetes.default.svc, namespace: external-secrets }
+    - { server: https://kubernetes.default.svc, namespace: argo-rollouts }
+  clusterResourceWhitelist:
+    - { group: "*", kind: "*" }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  description: Application workloads. Only this repository, only the checkout namespace, and no cluster-wide resources except the Namespace itself.
+  sourceRepos:
+    - https://github.com/lucasOliveira92/zenith-ai-assignment.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: checkout }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }

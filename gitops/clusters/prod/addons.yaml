@@ -1,0 +1,142 @@
+# Wave -2: add-ons (controllers). They install the CRDs and webhooks that the
+# platform layer (wave -1) and the workloads (wave 0) use. Charts pinned to
+# exact versions; service account names match the Terraform Pod Identity
+# associations (envs/prod).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.14 # Argo CD v3.6.7
+      helm:
+        releaseName: argocd # same release as the bootstrap install
+        valueFiles:
+          - $values/gitops/addons/argocd-values.yaml
+    - repoURL: https://github.com/lucasOliveira92/zenith-ai-assignment.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    # Argo CD's docs: required when Argo CD manages itself.
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-secrets
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: platform
+  source:
+    repoURL: https://charts.external-secrets.io
+    chart: external-secrets
+    targetRevision: 3.0.0
+    helm:
+      valuesObject:
+        serviceAccount:
+          name: external-secrets # Pod Identity: external-secrets/external-secrets
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-secrets
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry: # a webhook may still be starting on the first attempt
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: platform
+  source:
+    repoURL: https://aws.github.io/eks-charts
+    chart: aws-load-balancer-controller
+    targetRevision: 3.8.0
+    helm:
+      valuesObject:
+        clusterName: zenith-prod
+        serviceAccount:
+          name: aws-load-balancer-controller # Pod Identity: kube-system/aws-load-balancer-controller
+        # Pods can't reach instance metadata (node hop limit 1), so the
+        # controller can't discover these itself.
+        region: eu-west-1
+        vpcTags:
+          Name: zenith-prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-rollouts
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: platform
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-rollouts
+    targetRevision: 2.44.2 # Argo Rollouts v1.11.0
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo-rollouts
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: platform
+  source:
+    repoURL: public.ecr.aws/karpenter # OCI chart: Argo CD takes it without oci://
+    chart: karpenter
+    targetRevision: 1.16.0 # >= 1.15 for Kubernetes 1.37
+    helm:
+      valuesObject:
+        serviceAccount:
+          name: karpenter # Pod Identity: kube-system/karpenter
+        settings:
+          clusterName: zenith-prod
+          interruptionQueue: Karpenter-zenith-prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

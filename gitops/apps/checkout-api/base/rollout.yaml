@@ -1,0 +1,80 @@
+# checkout-api: an Argo Rollouts canary instead of a Deployment.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: checkout-api
+spec:
+  replicas: 2 # overlays set the per-env count
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checkout-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: checkout-api
+    spec:
+      serviceAccountName: checkout-api
+      nodeSelector:
+        kubernetes.io/arch: arm64 # the image is arm64 only
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532 # distroless nonroot
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: checkout-api
+          image: checkout-api # overlays pin tag + digest
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          # Arbitrary values: the app is a demo. Real ones come from measured
+          # usage. Requests = limits for predictability: the pod always gets
+          # what it reserved and never more, whatever else runs on the node
+          # (Kubernetes' Guaranteed QoS class).
+          resources:
+            requests: { cpu: 250m, memory: 128Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: database
+              mountPath: /etc/checkout-api/database
+              readOnly: true
+      volumes:
+        - name: database
+          secret:
+            secretName: checkout-api-database
+  strategy:
+    canary:
+      # Ping-pong keeps each Service's selector fixed, so the Load Balancer
+      # Controller's readiness gates keep working (Argo Rollouts ALB docs).
+      pingPong:
+        pingService: checkout-api-ping
+        pongService: checkout-api-pong
+      trafficRouting:
+        alb:
+          ingress: checkout-api
+          rootService: checkout-api # required with ALB + ping-pong
+          servicePort: 8080
+      # 10% of traffic, check health for 2 minutes, 50%, check again, then
+      # 100%. A failed check aborts back to the stable version.
+      steps:
+        - setWeight: 10
+        - analysis:
+            templates:
+              - templateName: checkout-api-healthz
+        - setWeight: 50
+        - analysis:
+            templates:
+              - templateName: checkout-api-healthz
