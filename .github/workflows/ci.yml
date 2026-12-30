@@ -41,6 +41,11 @@ jobs:
   build:
     if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-24.04-arm # native arm64: nodes are Graviton
+    # Only the newest main commit's image matters: a new push cancels an older
+    # build that is still queued or running.
+    concurrency:
+      group: build-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
       id-token: write # OIDC to the CI role (Part 2), which trusts main and v* only
