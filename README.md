@@ -13,9 +13,10 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | `envs/staging`, `envs/prod` | Network, EKS + Karpenter, assets bucket + IRSA role, platform roles, Cloudflare edge |
 | `examples/assets` | Offline plan harness for Part 1's `modules/assets` |
 | `app/` | checkout-api demo service (Go) |
+| `.github/workflows/ci.yml` | Build, scan, publish; promotion with approval and health gates (Part 4) |
 | `gitops/` | Argo CD app-of-apps: add-ons, platform configuration, checkout-api canary (Part 4) |
-| `scripts/` | Offline plan script and its local STS stand-in; GitOps checks |
-| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md) |
+| `scripts/` | Offline plan script and its local STS stand-in; GitOps checks; promote and rollback |
+| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md), [Part 4](docs/part-4-gitops.md) |
 | `docs/plans/` | Committed plan output for each root module |
 
 ## Requirements
@@ -28,6 +29,7 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | kubeconform | 0.8.0 | Checks only |
 | kubectl (Kustomize) | 1.36.1 (5.8.1) | Checks only |
 | kubectl-argo-rollouts | 1.11.0 | Checks only |
+| actionlint | 1.7.12 | Checks only |
 
 Provider versions are fixed by the committed `.terraform.lock.hcl` files.
 No AWS or Cloudflare account is needed to validate, plan or test.
@@ -88,6 +90,9 @@ done
 
 # GitOps manifests: render, validate against the pinned CRDs, lint, scan
 ./scripts/check-gitops.sh
+
+# Workflow
+actionlint
 ```
 
 ## Deploy to real accounts
@@ -117,9 +122,20 @@ Bootstrap order:
 
 1. `envs/shared`: ECR and the CI push role.
 2. `envs/staging`, then `envs/prod`.
-3. First ingress deploy (Part 4): fill the ingress placeholders from
-   `terraform output certificate_arn` and `terraform output alb_security_group_id`.
-   The AWS Load Balancer Controller creates the ALB.
+3. GitOps (Part 4): fill the placeholders in `gitops/` from that
+   environment's `terraform output` (`certificate_arn`,
+   `alb_security_group_id`, `karpenter_node_role_name`) and commit. Then
+   install Argo CD and hand it the root Application; it installs everything
+   else in order:
+
+   ```sh
+   helm repo add argo https://argoproj.github.io/argo-helm
+   helm install argocd argo/argo-cd --version 10.20.14 -n argocd --create-namespace \
+     -f gitops/addons/argocd-values.yaml
+   kubectl apply -f gitops/bootstrap/<env>.yaml
+   ```
+
+   The AWS Load Balancer Controller creates the ALB from the Ingress.
 4. Put the ALB's hostname (the Ingress's status address) in `alb_dns_name`,
    then plan and apply that environment again. `alb.<zone>` now points at it.
 5. Merchant hostnames: send the merchant the TXT record from
@@ -128,18 +144,23 @@ Bootstrap order:
 
 ## How CI artifacts flow into deploy
 
-1. GitHub Actions builds, tests and scans the image.
-2. It assumes the CI push role (`terraform output ci_role_arn` in
+1. A merge to `main` builds, tests and scans the image
+   ([ci.yml](.github/workflows/ci.yml)).
+2. CI assumes the CI push role (`terraform output ci_role_arn` in
    `envs/shared`) through GitHub OIDC: no stored AWS keys. Only `main` and
    `v*` tags can assume it.
-3. It pushes sha and semver tags to the shared ECR (`ecr_repository_urls`).
-   Tags are immutable: a tag always means one image. Never `latest`.
-4. The environment's manifest in Git pins that tag or digest; ArgoCD syncs it.
+3. It pushes `sha-<7>` to the shared ECR (`ecr_repository_urls`). Tags are
+   immutable: a tag always means one image. Never `latest`.
+4. A `v1.4.0` tag names that same image `1.4.0`. After an approval, CI commits
+   the version and digest to the environment's overlay; Argo CD syncs it and
+   the Rollout runs a canary. A health gate then marks it known-good, or rolls
+   it back (`./scripts/rollback.sh <env>`). Staging first, then prod with its
+   own approval and gate.
 5. Staging and prod nodes pull the same image from the shared ECR (pull is
    granted to those two accounts only), so what was tested in staging is what
    runs in prod.
 
-The workflow, ArgoCD manifests and promotion gates are Part 4.
+Details, and how to run the pipeline as a demo: [Part 4](docs/part-4-gitops.md).
 
 ## Stubs
 
@@ -152,9 +173,12 @@ The workflow, ArgoCD manifests and promotion gates are Part 4.
 | ALB hostname | `alb_dns_name` | `stub-alb-not-deployed.eu-west-1.elb.amazonaws.com` | Bootstrap step 4 |
 | Merchant hostname | `merchant_hostnames` | `pay.northwind-coffee.example` (staging: `pay.staging.northwind-coffee.example`), fictional | Real merchant hostnames; never verified, so it would stay pending after apply |
 | Postgres | `postgres` | host `dummy-stub-value-that-can-go-in-code.invalid`, no database provisioned | Real database endpoint (IAM database authentication, no password) |
-| Ingress values | `gitops/apps/checkout-api/base/ingress.yaml` | `<terraform output ...>` | Bootstrap step 3 |
+| Ingress values | `gitops/apps/checkout-api/overlays/<env>` | `<terraform output ...>` | Bootstrap step 3 |
 | Karpenter node role | `gitops/platform/<env>/karpenter.yaml` | `<terraform output karpenter_node_role_name>` | Bootstrap step 3 (Terraform adds a random suffix) |
 | checkout-api image | `gitops/apps/checkout-api/overlays/<env>` | tag `0.0.0`, all-zero digest | First promotion |
+| CI AWS steps | `.github/workflows/ci.yml` | ECR push and retag print what they would do; stand-in digest from the commit | Uncomment the real commands; set `AWS_CI_ROLE_ARN` |
+| Health gate | `.github/workflows/ci.yml` | repository variable `HEALTH_GATE_STUB` (`pass` or `fail`) | Wait for Argo CD's commit status on the deploy commit ([Part 4](docs/part-4-gitops.md#health-gate)) |
+| GitHub setup | repository settings | environments `staging`, `prod` with a required reviewer; variable `GITOPS_BRANCH=pipeline-demo` for the demo | Unset `GITOPS_BRANCH` (Argo CD watches `main`) |
 | Offline plan stand-ins | `scripts/` | placeholder AWS credentials, local STS stand-in | Used only by `plan-offline.sh`; never in a real run |
 
 Part 1's harness has its own stubs, listed in
@@ -209,3 +233,8 @@ Part 1's harness has its own stubs, listed in
    stable than prod under node loss. Prod serves checkout traffic and stays
    on-demand; the system node group is on-demand in both.
    ([NodePools](gitops/platform/staging/karpenter.yaml))
+12. **Self-managed Argo CD, one per cluster** ([Part 4](docs/part-4-gitops.md#argo-cd-self-managed-one-per-cluster))
+13. **Promote one image digest by Git commit; semver tags only** ([Part 4](docs/part-4-gitops.md#promotion-build-once-promote-the-digest))
+14. **Approvals through GitHub environments (public repo)** ([Part 4](docs/part-4-gitops.md#approvals-github-environments))
+15. **Canary on the ALB with ping-pong Services** ([Part 4](docs/part-4-gitops.md#canary-argo-rollouts-on-the-alb))
+16. **Rollback to the last healthy-tagged digest** ([Part 4](docs/part-4-gitops.md#rollback))
