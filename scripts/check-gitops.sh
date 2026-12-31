@@ -67,7 +67,8 @@ echo "== kubeconform"
 kubeconform -strict -summary -kubernetes-version 1.37.0 \
   -schema-location default \
   -schema-location "$work/schemas/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
-  gitops/bootstrap gitops/clusters gitops/platform "$work/rendered"
+  gitops/bootstrap gitops/clusters gitops/platform "$work/rendered" \
+  observability/analysis-template-slo.yaml # Part 5 stub, not used by the Rollout yet
 
 echo "== argo rollouts lint"
 for env in staging prod; do

@@ -216,7 +216,7 @@ No cluster or AWS account exists, so everything below is offline or local.
 
 | Check | Result |
 |---|---|
-| `./scripts/check-gitops.sh`: Kustomize render, kubeconform against schemas from the exact pinned CRDs, `kubectl argo rollouts lint` v1.11.0, Trivy | 42/42 resources valid, lint passes, Trivy 0 findings |
+| `./scripts/check-gitops.sh`: Kustomize render, kubeconform against schemas from the exact pinned CRDs, `kubectl argo rollouts lint` v1.11.0, Trivy | 43/43 resources valid (42 in `gitops/`, plus Part 5's unused SLO template), lint passes, Trivy 0 findings |
 | Same script, deliberately broken copies | fails on a typo (`pingpong`), a missing `rootService`, and a privileged container (Trivy HIGH) |
 | actionlint 1.7.12 with ShellCheck; ShellCheck on the scripts | clean |
 | `promote.sh` / `rollback.sh` against a local bare repository | deploys 0.1.0, 0.2.0, 0.10.0; rollbacks go 0.10.0 → 0.2.0 → 0.1.0, then refuse; bad input and wrong branch refused |

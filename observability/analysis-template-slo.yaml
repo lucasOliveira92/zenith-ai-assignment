@@ -1,0 +1,61 @@
+# SLO-based canary check: the replacement for checkout-api-healthz
+# (gitops/apps/checkout-api/base/analysis-template.yaml) once metrics exist.
+#
+# NOT USED YET. rollout.yaml still runs checkout-api-healthz: nothing below
+# exists in this repo, so these queries would get no data and every canary
+# would abort. It needs:
+#   - the app exporting OTel's http.server.request.duration histogram, with
+#     a 0.3 s bucket added (OTel's default buckets go from 0.25 to 0.5);
+#   - the OTel Collector copying the pod label rollouts-pod-template-hash
+#     onto each series;
+#   - VictoriaMetrics (Rollouts' Prometheus provider uses its
+#     Prometheus-compatible query API).
+#
+# To switch: move this file to gitops/apps/checkout-api/base/ and list it in
+# that kustomization.yaml (Kustomize refuses files outside the base), then in
+# rollout.yaml's two analysis steps:
+#   templates:
+#     - templateName: checkout-api-slo
+#   args:
+#     - name: canary-hash
+#       valueFrom:
+#         podTemplateHashValue: Latest   # the new version's pods
+#
+# Same thresholds as the SLOs, measured on the canary's pods only, over the
+# last 2 minutes: fewer than 2% 5xx, and at least 95% of requests within
+# 300 ms (SLO2's P95). 4 checks, 30 s apart; one failure aborts, as today.
+# Metric and label names follow OTel's Prometheus naming (dots and dashes
+# become `_`, unit `s` becomes `_seconds`).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: checkout-api-slo
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-rate
+      count: 4
+      interval: 30s
+      failureLimit: 0
+      successCondition: result[0] < 0.02
+      provider:
+        prometheus:
+          address: http://victoria-metrics.monitoring.svc:8428 # placeholder: not deployed
+          # No 5xx at all gives no series: `or vector(0)` makes that 0%.
+          query: |
+            (sum(rate(http_server_request_duration_seconds_count{namespace="checkout", rollouts_pod_template_hash="{{args.canary-hash}}", http_response_status_code=~"5.."}[2m])) or vector(0))
+            /
+            sum(rate(http_server_request_duration_seconds_count{namespace="checkout", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
+    - name: within-300ms
+      count: 4
+      interval: 30s
+      failureLimit: 0
+      successCondition: result[0] >= 0.95
+      provider:
+        prometheus:
+          address: http://victoria-metrics.monitoring.svc:8428 # placeholder: not deployed
+          query: |
+            sum(rate(http_server_request_duration_seconds_bucket{namespace="checkout", rollouts_pod_template_hash="{{args.canary-hash}}", le="0.3"}[2m]))
+            /
+            sum(rate(http_server_request_duration_seconds_count{namespace="checkout", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
