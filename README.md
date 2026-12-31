@@ -18,6 +18,7 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | `observability/` | SLO alert rules and their tests (Part 5) |
 | `scripts/` | Offline plan script and its local STS stand-in; GitOps checks; promote and rollback |
 | `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md), [Part 4](docs/part-4-gitops.md) |
+| Part 5 | [dashboards.md](dashboards.md) (SLOs, alerts), [SECURITY.md](SECURITY.md), [COST_NOTES.md](COST_NOTES.md) |
 | `docs/plans/` | Committed plan output for each root module |
 
 ## Requirements
@@ -186,6 +187,10 @@ Details, and how to run the pipeline as a demo: [Part 4](docs/part-4-gitops.md).
 | Health gate | `.github/workflows/ci.yml` | repository variable `HEALTH_GATE_STUB` (`pass` or `fail`) | Wait for Argo CD's commit status on the deploy commit ([Part 4](docs/part-4-gitops.md#health-gate)) |
 | GitHub setup | repository settings | environments `staging`, `prod` with a required reviewer; variable `GITOPS_BRANCH=pipeline-demo` for the demo | Unset `GITOPS_BRANCH` (Argo CD watches `main`) |
 | Offline plan stand-ins | `scripts/` | placeholder AWS credentials, local STS stand-in | Used only by `plan-offline.sh`; never in a real run |
+| Metrics stack | `observability/`, [dashboards.md](dashboards.md) | Alert rules and the SLO canary template only; nothing deployed, the app emits no metrics | Deploy YACE, OTel Collector, VictoriaMetrics, vmalert, Alertmanager, Grafana; instrument the app; switch the canary template |
+| Sentry | [dashboards.md](dashboards.md) | Design only, no SDK or project | Add the SDK; set the DSN |
+| Budget alert email | `envs/*/terraform.tfvars` | `platform-alerts@zenith.example` | A real team address |
+| Prod pause switch | repository variable | `PROD_DEPLOYS_PAUSED` unset (deploys open) | Set to `true` to pause prod deploys ([COST_NOTES.md](COST_NOTES.md)) |
 
 Part 1's harness has its own stubs, listed in
 [examples/assets/README.md](examples/assets/README.md).
