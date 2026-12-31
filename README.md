@@ -15,6 +15,7 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | `app/` | checkout-api demo service (Go) |
 | `.github/workflows/ci.yml` | Build, scan, publish; promotion with approval and health gates (Part 4) |
 | `gitops/` | Argo CD app-of-apps: add-ons, platform configuration, checkout-api canary (Part 4) |
+| `observability/` | SLO alert rules and their tests (Part 5) |
 | `scripts/` | Offline plan script and its local STS stand-in; GitOps checks; promote and rollback |
 | `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md), [Part 4](docs/part-4-gitops.md) |
 | `docs/plans/` | Committed plan output for each root module |
@@ -30,6 +31,7 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | kubectl (Kustomize) | 1.36.1 (5.8.1) | Checks only |
 | kubectl-argo-rollouts | 1.11.0 | Checks only |
 | actionlint | 1.7.12 | Checks only |
+| promtool (Prometheus) | 3.17.0 | Checks only |
 
 Provider versions are fixed by the committed `.terraform.lock.hcl` files.
 No AWS or Cloudflare account is needed to validate, plan or test.
@@ -93,6 +95,10 @@ done
 
 # Workflow
 actionlint
+
+# SLO alert rules: lint and unit tests
+promtool check rules observability/alerts.yaml
+promtool test rules observability/alerts.test.yaml
 ```
 
 ## Deploy to real accounts

@@ -1,0 +1,104 @@
+# checkout-api SLO alerts, Prometheus rule format (evaluated by vmalert).
+# Tested with: promtool test rules observability/alerts.test.yaml
+#
+# Source: the ALB's CloudWatch metrics, exported by YACE v0.69.0 (one sample
+# per CloudWatch minute; names as YACE builds them). The ALB serves only
+# checkout-api, so the whole load balancer is the SLI.
+#
+#   errors   = target 5xx + ALB 5xx
+#   requests = RequestCount + ALB 503
+#
+# ALB 503 is added to the total because RequestCount "is only incremented for
+# requests where the load balancer node was able to choose a target", and the
+# ALB returns 503 when there are no registered (or only unused) targets.
+# Without it, a full outage is 0 requests and the ratio never fires. ALB 502
+# and 504 happen after a target was chosen, so they are already counted.
+#
+# CloudWatch reports a count only when it is nonzero: missing series are
+# treated as 0 (`or vector(0)`). No traffic at all gives 0/0, which never
+# fires.
+groups:
+  - name: checkout-api-sli
+    rules:
+      - record: checkout:alb_errors:sum5m
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_httpcode_target_5_xx_count_sum[5m])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_5_xx_count_sum[5m])) or vector(0))
+      - record: checkout:alb_requests:sum5m
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_request_count_sum[5m])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_503_count_sum[5m])) or vector(0))
+      - record: checkout:slo_errors_per_request:ratio_rate5m
+        expr: checkout:alb_errors:sum5m / checkout:alb_requests:sum5m
+
+      - record: checkout:alb_errors:sum30m
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_httpcode_target_5_xx_count_sum[30m])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_5_xx_count_sum[30m])) or vector(0))
+      - record: checkout:alb_requests:sum30m
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_request_count_sum[30m])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_503_count_sum[30m])) or vector(0))
+      - record: checkout:slo_errors_per_request:ratio_rate30m
+        expr: checkout:alb_errors:sum30m / checkout:alb_requests:sum30m
+
+      - record: checkout:alb_errors:sum1h
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_httpcode_target_5_xx_count_sum[1h])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_5_xx_count_sum[1h])) or vector(0))
+      - record: checkout:alb_requests:sum1h
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_request_count_sum[1h])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_503_count_sum[1h])) or vector(0))
+      - record: checkout:slo_errors_per_request:ratio_rate1h
+        expr: checkout:alb_errors:sum1h / checkout:alb_requests:sum1h
+
+      - record: checkout:alb_errors:sum6h
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_httpcode_target_5_xx_count_sum[6h])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_5_xx_count_sum[6h])) or vector(0))
+      - record: checkout:alb_requests:sum6h
+        expr: |
+          (sum(sum_over_time(aws_applicationelb_request_count_sum[6h])) or vector(0))
+          + (sum(sum_over_time(aws_applicationelb_httpcode_elb_503_count_sum[6h])) or vector(0))
+      - record: checkout:slo_errors_per_request:ratio_rate6h
+        expr: checkout:alb_errors:sum6h / checkout:alb_requests:sum6h
+
+  - name: checkout-api-alerts
+    rules:
+      # SLO1 (99.9% monthly availability, error budget 0.1%). Multiwindow,
+      # multi-burn-rate alert, the two "page" rows of the Google SRE
+      # workbook's table for 99.9%: 14.4x over 1h (2% of the monthly budget)
+      # and 6x over 6h (5%), each confirmed by a short window so the alert
+      # clears soon after the errors stop.
+      # ratio_rateX = share of failed requests over the last X (recording
+      # rules above). Pages when 1h AND 5m are both above 14.4x the budget,
+      # or 6h AND 30m are both above 6x.
+      - alert: CheckoutErrorBudgetBurn
+        expr: |
+          (
+            checkout:slo_errors_per_request:ratio_rate1h > (14.4 * 0.001)
+            and
+            checkout:slo_errors_per_request:ratio_rate5m > (14.4 * 0.001)
+          )
+          or
+          (
+            checkout:slo_errors_per_request:ratio_rate6h > (6 * 0.001)
+            and
+            checkout:slo_errors_per_request:ratio_rate30m > (6 * 0.001)
+          )
+        labels:
+          severity: page
+        annotations:
+          summary: checkout-api is spending its monthly error budget too fast (SLO1)
+
+      # The brief's threshold: more than 2% of requests failed over the last
+      # 5 minutes. ratio_rate5m is that share, computed in checkout-api-sli
+      # from the [5m] sums; no `for:`, so it fires on the first evaluation
+      # above 2%.
+      - alert: CheckoutHighErrorRate
+        expr: checkout:slo_errors_per_request:ratio_rate5m > 0.02
+        labels:
+          severity: page
+        annotations:
+          summary: checkout-api 5xx rate above 2% over 5 minutes

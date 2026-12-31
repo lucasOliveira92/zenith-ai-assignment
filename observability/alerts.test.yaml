@@ -1,0 +1,161 @@
+# promtool test rules observability/alerts.test.yaml
+# One sample per minute, as YACE exports one CloudWatch minute per sample.
+rule_files:
+  - alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 2.1% of requests fail: above the 2% threshold, and 21x the error budget.
+  - name: error rate above 2% fires both alerts
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_request_count_sum
+        values: 1000x10
+      - series: aws_applicationelb_httpcode_target_5_xx_count_sum
+        values: 21x10
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CheckoutHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: checkout-api 5xx rate above 2% over 5 minutes
+      - eval_time: 10m
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: checkout-api is spending its monthly error budget too fast (SLO1)
+
+  # 1.9%: below the 2% threshold, but still 19x the budget, so the burn
+  # alert pages.
+  - name: error rate below 2% fires only the burn alert
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_request_count_sum
+        values: 1000x10
+      - series: aws_applicationelb_httpcode_target_5_xx_count_sum
+        values: 19x10
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CheckoutHighErrorRate
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: checkout-api is spending its monthly error budget too fast (SLO1)
+
+  # No pods: the ALB answers 503 and RequestCount is not reported at all.
+  - name: full outage with no RequestCount fires both alerts
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_httpcode_elb_5_xx_count_sum
+        values: 100x10
+      - series: aws_applicationelb_httpcode_elb_503_count_sum
+        values: 100x10
+    promql_expr_test:
+      - expr: checkout:slo_errors_per_request:ratio_rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: checkout:slo_errors_per_request:ratio_rate5m
+            value: 1
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CheckoutHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: checkout-api 5xx rate above 2% over 5 minutes
+      - eval_time: 10m
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: checkout-api is spending its monthly error budget too fast (SLO1)
+
+  # ALB 502s come after a target was chosen, so RequestCount already has
+  # them: 30 of 1000 is 3%, not 30 of 1030.
+  - name: ALB 502s are counted once
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_request_count_sum
+        values: 1000x10
+      - series: aws_applicationelb_httpcode_elb_5_xx_count_sum
+        values: 30x10
+    promql_expr_test:
+      - expr: checkout:slo_errors_per_request:ratio_rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: checkout:slo_errors_per_request:ratio_rate5m
+            value: 0.03
+
+  # CloudWatch omits zero counts: healthy traffic has no 5xx series.
+  - name: healthy traffic without 5xx series is 0% and silent
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_request_count_sum
+        values: 1000x10
+    promql_expr_test:
+      - expr: checkout:slo_errors_per_request:ratio_rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: checkout:slo_errors_per_request:ratio_rate5m
+            value: 0
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CheckoutHighErrorRate
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts: []
+
+  # No traffic at all: 0/0, nothing fires.
+  - name: no traffic is silent
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CheckoutHighErrorRate
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts: []
+
+  # Slow burn: 0.7% for 6 hours is 7x the budget. Below the 1h page (14.4x)
+  # and the 2% threshold, above the 6h page (6x).
+  - name: 7x burn over 6 hours pages
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_request_count_sum
+        values: 1000x360
+      - series: aws_applicationelb_httpcode_target_5_xx_count_sum
+        values: 7x360
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: CheckoutHighErrorRate
+        exp_alerts: []
+      - eval_time: 6h
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: checkout-api is spending its monthly error budget too fast (SLO1)
+
+  # 0.5% for 6 hours is 5x: under both page rates, no page.
+  - name: 5x burn over 6 hours does not page
+    interval: 1m
+    input_series:
+      - series: aws_applicationelb_request_count_sum
+        values: 1000x360
+      - series: aws_applicationelb_httpcode_target_5_xx_count_sum
+        values: 5x360
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: CheckoutHighErrorRate
+        exp_alerts: []
+      - eval_time: 6h
+        alertname: CheckoutErrorBudgetBurn
+        exp_alerts: []
