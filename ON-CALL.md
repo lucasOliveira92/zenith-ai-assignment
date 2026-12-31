@@ -95,6 +95,8 @@ cost of a second cluster. AWS notes that false alarms make automatic regional
 failover costly, so "manually initiated failover is therefore often used". The
 ALB already spans three zones.
 
+### Terraform and Argo CD state
+
 **Terraform state.** One S3 bucket per account, versioning on: a bad or
 deleted state is recovered from an older version
 ([HashiCorp](https://developer.hashicorp.com/terraform/language/backend/s3)).
