@@ -78,7 +78,14 @@ The recovery region is chosen in advance: images and database backups must
 already be in Frankfurt when eu-west-1 is lost. Prerequisites, not built:
 ECR replication to Frankfurt (only images pushed after it is set up are
 copied, [AWS](https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html))
-and the database backup copy above.
+and the database backup copy above. Also not ready (what I'd ship next):
+
+| Gap | Fix |
+|---|---|
+| State bucket and `backend.tf` are eu-west-1 only | A state bucket in Frankfurt; point the backend at it on recovery |
+| Bucket names have no region (`zenith-prod-assets-<account>`); names are unique "across all AWS accounts in all the AWS Regions" ([AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html)), so the Frankfurt apply fails | Add the region to bucket names |
+| A new assets bucket starts empty | S3 replication to Frankfurt, or re-upload |
+| IAM role names are fixed (`prod-assets-reader`) and IAM is account-wide, so they likely clash with Ireland's (not checked: a plan doesn't detect it) | Add the region to role names |
 
 **Cloudflare origin failover.** Manual: step 4 above. Automatic failover
 needs a Cloudflare Load Balancer (from $5/month,
