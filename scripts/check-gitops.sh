@@ -64,8 +64,10 @@ for env in staging prod; do
 done
 
 echo "== kubeconform"
+# Kubernetes schemas: kubeconform's default location, pinned to a commit
+# (the default reads the repository's master branch).
 kubeconform -strict -summary -kubernetes-version 1.37.0 \
-  -schema-location default \
+  -schema-location "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json" \
   -schema-location "$work/schemas/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
   gitops/bootstrap gitops/clusters gitops/platform "$work/rendered" \
   observability/analysis-template-slo.yaml # Part 5 stub, not used by the Rollout yet
