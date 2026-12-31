@@ -17,7 +17,7 @@ decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
 | `gitops/` | Argo CD app-of-apps: add-ons, platform configuration, checkout-api canary (Part 4) |
 | `observability/` | SLO alert rules and their tests (Part 5) |
 | `scripts/` | Offline plan script and its local STS stand-in; GitOps checks; promote and rollback |
-| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md), [Part 4](docs/part-4-gitops.md) |
+| `docs/` | [Part 1](docs/part-1-assets-module.md), [Part 2](docs/part-2-infrastructure.md), [Part 3](docs/part-3-pipeline-debug.md), [Part 4](docs/part-4-gitops.md), [technical questions](docs/technical-questions.md) |
 | Parts 5–6 | [dashboards.md](dashboards.md) (SLOs, alerts), [SECURITY.md](SECURITY.md), [COST_NOTES.md](COST_NOTES.md), [ON-CALL.md](ON-CALL.md) (backups, disaster recovery, runbook) |
 | `docs/plans/` | Committed plan output for each root module |
 
