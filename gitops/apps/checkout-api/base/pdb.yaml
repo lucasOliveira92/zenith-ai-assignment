@@ -1,0 +1,12 @@
+# At most one checkout-api pod down at a time for voluntary disruptions
+# (Karpenter consolidation and node expiry, node drains). Karpenter does not
+# evict pods whose PDB blocks it. Needs 2+ replicas: staging 2, prod 3.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: checkout-api
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: checkout-api

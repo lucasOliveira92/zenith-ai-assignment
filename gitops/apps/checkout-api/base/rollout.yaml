@@ -22,6 +22,17 @@ spec:
       serviceAccountName: checkout-api
       nodeSelector:
         kubernetes.io/arch: arm64 # the image is arm64 only
+      # Spread across availability zones, so one zone failing takes at most
+      # one pod (prod: 3 pods, 3 zones). Soft (ScheduleAnyway): a zone
+      # without capacity never leaves a pod unscheduled; Karpenter may add a
+      # node to keep the spread.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: checkout-api
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532 # distroless nonroot
