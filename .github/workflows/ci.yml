@@ -198,10 +198,29 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           scripts/rollback.sh staging
 
-  # Prod: same shape, its own approval (Settings > Environments > prod) and
-  # gate. Offered only after staging's gate passed for this version.
-  deploy-prod:
+  # COST GUARDRAIL: set the repository variable PROD_DEPLOYS_PAUSED=true
+  # (e.g. after a daily budget alert) to stop releases before prod. Staging
+  # still deploys; rollback is never paused.
+  prod-pause-check:
     needs: [release, gate-staging]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Prod deploys paused?
+        env:
+          PAUSED: ${{ vars.PROD_DEPLOYS_PAUSED }}
+        run: |
+          if [ "$PAUSED" = "true" ]; then
+            echo "::error::Prod deploys are paused (repository variable PROD_DEPLOYS_PAUSED=true)."
+            exit 1
+          fi
+          echo "Prod deploys are open."
+
+  # Prod: same shape, its own approval (Settings > Environments > prod) and
+  # gate. Offered only after staging's gate passed for this version, and
+  # only while prod deploys are not paused.
+  deploy-prod:
+    needs: [release, prod-pause-check]
     environment: prod
     runs-on: ubuntu-24.04
     permissions:
