@@ -90,3 +90,13 @@ variable "waf_enabled" {
   description = "Deploy the Cloudflare WAF managed rulesets on the zone."
   type        = bool
 }
+
+variable "daily_budget_usd" {
+  description = "Daily AWS spend, in USD, above which the budget alert is emailed."
+  type        = number
+}
+
+variable "budget_alert_emails" {
+  description = "Addresses that receive the daily budget alert."
+  type        = list(string)
+}

@@ -33,3 +33,9 @@ merchant_hostnames = ["pay.staging.northwind-coffee.example"]
 
 # No WAF in staging; the reason and the risk are in docs/part-2-infrastructure.md.
 waf_enabled = false
+
+# Daily spend guardrail (COST_NOTES.md). DESIGN ASSUMPTION: about $10/day
+# fixed (control plane, 2 system nodes, 3 NAT gateways); $20 leaves room for
+# Spot capacity and tests.
+daily_budget_usd    = 20
+budget_alert_emails = ["platform-alerts@zenith.example"] # placeholder address

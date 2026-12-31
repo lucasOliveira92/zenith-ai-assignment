@@ -98,3 +98,13 @@ module "edge" {
   vpc_id             = module.network.vpc_id
   vpc_cidr           = var.vpc_cidr
 }
+
+# Daily cost guardrail for this account; why and limits in COST_NOTES.md.
+module "budget" {
+  source = "../../modules/budget"
+
+  name            = "${local.name_prefix}-daily"
+  account_id      = var.account_id
+  daily_limit_usd = var.daily_budget_usd
+  alert_emails    = var.budget_alert_emails
+}

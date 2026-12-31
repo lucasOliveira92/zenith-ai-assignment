@@ -33,3 +33,9 @@ merchant_hostnames = ["pay.northwind-coffee.example"]
 
 # WAF managed rulesets (Cloudflare Managed, OWASP Core) in prod only.
 waf_enabled = true
+
+# Daily spend guardrail (COST_NOTES.md). DESIGN ASSUMPTION: about $13/day
+# fixed (control plane, 3 system nodes, 3 NAT gateways); $40 leaves room for
+# Karpenter scale-out, the ALB and logs.
+daily_budget_usd    = 40
+budget_alert_emails = ["platform-alerts@zenith.example"] # placeholder address

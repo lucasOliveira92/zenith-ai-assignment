@@ -39,9 +39,9 @@ No AWS or Cloudflare account is needed to validate, plan or test.
 ## Plan without accounts
 
 ```sh
-./scripts/plan-offline.sh shared    # Plan: 7 to add
-./scripts/plan-offline.sh staging   # Plan: 153 to add
-./scripts/plan-offline.sh prod      # Plan: 154 to add
+./scripts/plan-offline.sh shared    # Plan: 8 to add
+./scripts/plan-offline.sh staging   # Plan: 154 to add
+./scripts/plan-offline.sh prod      # Plan: 155 to add
 ```
 
 Each run validates and plans one environment and writes
@@ -62,7 +62,7 @@ terraform plan -no-color | tee ../../docs/plans/part-1-assets.plan.txt   # Plan:
 ## Plan against a real AWS account (read-only)
 
 The AWS side was also planned read-only against a real account, with a local
-backend and no lock, and matched the offline plan (staging: 153 to add both
+backend and no lock, and matched the offline plan (staging: 154 to add both
 ways). The Cloudflare side was not: we had no Cloudflare account. The pinned
 Cloudflare provider makes no API calls during plan, so its resources plan the
 same either way.

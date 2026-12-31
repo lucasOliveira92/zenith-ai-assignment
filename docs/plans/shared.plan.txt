@@ -1,6 +1,6 @@
-module.ecr.data.aws_iam_policy_document.pull: Reading...
 module.github_oidc.data.aws_partition.current: Reading...
 data.aws_partition.current: Reading...
+module.ecr.data.aws_iam_policy_document.pull: Reading...
 data.aws_partition.current: Read complete after 0s [id=aws]
 module.github_oidc.data.aws_partition.current: Read complete after 0s [id=aws]
 module.ecr.data.aws_iam_policy_document.pull: Read complete after 0s [id=1709928434]
@@ -29,6 +29,41 @@ Terraform will perform the following actions:
               + filter      = "*"
               + filter_type = "WILDCARD"
             }
+        }
+    }
+
+  # module.budget.aws_budgets_budget.daily will be created
+  + resource "aws_budgets_budget" "daily" {
+      + account_id        = "333333333333"
+      + arn               = (known after apply)
+      + budget_type       = "COST"
+      + id                = (known after apply)
+      + limit_amount      = "5"
+      + limit_unit        = "USD"
+      + name              = "zenith-shared-daily"
+      + name_prefix       = (known after apply)
+      + tags_all          = {
+          + "Environment" = "shared"
+          + "ManagedBy"   = "terraform"
+          + "Project"     = "zenith-checkout"
+        }
+      + time_period_end   = "2087-06-15_00:00"
+      + time_period_start = (known after apply)
+      + time_unit         = "DAILY"
+
+      + cost_filter (known after apply)
+
+      + cost_types (known after apply)
+
+      + notification {
+          + comparison_operator        = "GREATER_THAN"
+          + notification_type          = "ACTUAL"
+          + subscriber_email_addresses = [
+              + "platform-alerts@zenith.example",
+            ]
+          + subscriber_sns_topic_arns  = []
+          + threshold                  = 100
+          + threshold_type             = "PERCENTAGE"
         }
     }
 
@@ -221,7 +256,7 @@ Terraform will perform the following actions:
       + role        = (known after apply)
     }
 
-Plan: 7 to add, 0 to change, 0 to destroy.
+Plan: 8 to add, 0 to change, 0 to destroy.
 
 Changes to Outputs:
   + ci_role_arn         = (known after apply)

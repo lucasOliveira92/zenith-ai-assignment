@@ -31,3 +31,13 @@ module "github_oidc" {
   allowed_refs        = var.ci_allowed_refs
   ecr_repository_arns = [for n in sort(tolist(var.ecr_repository_names)) : "arn:${data.aws_partition.current.partition}:ecr:${var.region}:${var.account_id}:repository/${n}"]
 }
+
+# Daily cost guardrail for this account; why and limits in COST_NOTES.md.
+module "budget" {
+  source = "../../modules/budget"
+
+  name            = "zenith-shared-daily"
+  account_id      = var.account_id
+  daily_limit_usd = var.daily_budget_usd
+  alert_emails    = var.budget_alert_emails
+}
