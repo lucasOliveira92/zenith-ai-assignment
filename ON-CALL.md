@@ -7,10 +7,9 @@ Argo CD's source.
 
 ## Recovery targets
 
-No standard sets these for a checkout database: AWS says the organization
-defines them from the business impact
+These targets come from the business impact
 ([AWS DR whitepaper](https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/business-continuity-plan-bcp.html)).
-*Assumption:* these targets follow from SLO1 (99.9% a month = 43 minutes of downtime).
+*Assumption:* here they follow from SLO1 (99.9% a month = 43 minutes of downtime).
 
 | Failure | Data lost (recovery point) | Downtime (recovery time) |
 |---|---|---|
@@ -32,15 +31,12 @@ Amazon RDS for PostgreSQL, set in Terraform:
 | Deletion protection | Yes | Yes | An accidental `terraform destroy` fails |
 | Manual snapshot | Before risky migrations | – | Kept until deleted; survives deleting the instance |
 
-The Terraform provider defaults to no backups (`backup_retention_period = 0`),
-so the value is always set explicitly.
-
 **Restore** (bad data, bad migration):
 
 1. Pick the restore time: just before the incident.
 2. In Terraform, add a new instance restored from the old one at that time
-   (`restore_to_point_in_time`), then apply. Its IAM permission
-   (`rds-db:connect` names the instance's resource ID) follows it.
+   (`restore_to_point_in_time`), then apply. The same apply updates the
+   app's database permission for the new instance.
 3. Update the secret `zenith-prod/checkout-api/database` to point to the new
    database.
 4. Sync it now: `kubectl annotate externalsecret checkout-api-database -n checkout force-sync=$(date +%s) --overwrite`.
@@ -51,8 +47,7 @@ so the value is always set explicitly.
 Database users and their `rds_iam` grants are restored with the data.
 
 **Test restores:** every quarter, restore prod's latest backup into staging
-and time it; that time is the recovery time above. AWS: "Your backup strategy
-must include testing your backups."
+and time it; that time is the recovery time above.
 
 ## Disaster recovery
 
@@ -83,7 +78,7 @@ and the database backup copy above. Also not ready (what I'd ship next):
 | Gap | Fix |
 |---|---|
 | State bucket and `backend.tf` are eu-west-1 only | A state bucket in Frankfurt; point the backend at it on recovery |
-| Bucket names have no region (`zenith-prod-assets-<account>`); names are unique "across all AWS accounts in all the AWS Regions" ([AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html)), so the Frankfurt apply fails | Add the region to bucket names |
+| Bucket names have no region (`zenith-prod-assets-<account>`); names are global ([AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucketnamingrules.html)), so the Frankfurt apply fails | Add the region to bucket names |
 | A new assets bucket starts empty | S3 replication to Frankfurt, or re-upload |
 | IAM role names are fixed (`prod-assets-reader`) and IAM is account-wide, so they likely clash with Ireland's (not checked: a plan doesn't detect it) | Add the region to role names |
 
@@ -91,9 +86,8 @@ and the database backup copy above. Also not ready (what I'd ship next):
 needs a Cloudflare Load Balancer (from $5/month,
 [pricing](https://www.cloudflare.com/plans/network-cdn/)) with the Frankfurt
 ALB as the fallback pool, which only helps if Frankfurt is always running: the
-cost of a second cluster. AWS notes that false alarms make automatic regional
-failover costly, so "manually initiated failover is therefore often used". The
-ALB already spans three zones.
+cost of a second cluster. Manual failover also avoids moving regions on a
+false alarm. The ALB already spans three zones.
 
 ### Terraform and Argo CD state
 
