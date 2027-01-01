@@ -189,7 +189,10 @@ calls app-of-apps "an admin-only tool"
   Services 4 times, 30 s apart, and any non-`ok` answer aborts. It proves the
   new pods answer, not that real traffic through Cloudflare and the ALB is
   fine. The real check (error rate and P95 latency of the canary's target
-  group) needs Part 5's metrics.
+  group) needs Part 5's metrics. I have limited hands-on experience with
+  Rollouts analysis templates: the simple one ran in the local lab below, and
+  the metric-based one ([SLO template](../observability/analysis-template-slo.yaml))
+  is only validated against the schema, not run against real metrics.
 - **Requests = limits** (250m CPU, 128Mi): the Guaranteed class
   ([Kubernetes QoS](https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/)),
   so the pod always gets what it reserved. The values are arbitrary for a

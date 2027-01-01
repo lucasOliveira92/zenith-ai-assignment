@@ -9,7 +9,9 @@ not used yet.
 I have used Prometheus, Alertmanager, Grafana, Datadog and OpenTelemetry
 (OTel), but not VictoriaMetrics or Sentry. They are here because the brief
 names them; the design relies on VictoriaMetrics accepting Prometheus queries
-and rules.
+and rules. The Sentry part is exploratory: I put it together from Sentry's
+docs with AI help, and would need hands-on time with it before running it for
+real.
 
 ## SLOs
 
