@@ -1,7 +1,6 @@
 # zenith-ai-assignment
 
-Platform for Zenith AI's multi-tenant checkout: AWS (EKS, ECR, S3, IAM) in
-separate staging, prod and shared-services accounts, fronted by Cloudflare.
+Platform for Zenith AI's multi-tenant checkout: AWS + Cloudflare.
 
 This README is the short version: commands, bootstrap order, stubs and key
 decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
@@ -64,9 +63,7 @@ terraform plan -no-color | tee ../../docs/plans/part-1-assets.plan.txt   # Plan:
 
 The AWS side was also planned read-only against a real account, with a local
 backend and no lock, and matched the offline plan (staging: 154 to add both
-ways). The Cloudflare side was not: we had no Cloudflare account. The pinned
-Cloudflare provider makes no API calls during plan, so its resources plan the
-same either way.
+ways). The Cloudflare side was not, as I had no Cloudflare account.
 
 ```sh
 cd envs/staging
@@ -76,9 +73,6 @@ terraform init -input=false
 terraform plan -lock=false -var "account_id=<your 12-digit account ID>"
 rm realplan_override.tf
 ```
-
-Needs credentials that can read the account (plan creates nothing). Add
-`-var region=...` and `-var 'azs=[...]'` to plan in another region.
 
 ## Checks
 
@@ -199,55 +193,76 @@ Part 1's harness has its own stubs, listed in
 
 ## Key Decisions
 
-1. **Separate AWS account per environment (shared, staging, prod).** The
-   brief allowed an isolated VPC in one account instead. Separate accounts
-   isolate staging from prod by default: no role in one can touch the other
-   without a cross-account trust, a wrong apply is stopped at the account
-   boundary, and service quotas, API rate limits and costs are per account
-   ([AWS: benefits of multiple accounts](https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/benefits-of-using-multiple-aws-accounts.html)).
-   *Tradeoff:* cross-account wiring (the ECR pull policy, a state bucket and
-   credentials per account). The accounts themselves cost nothing
-   ([Organizations FAQ](https://aws.amazon.com/organizations/faqs/)), and the
-   infrastructure costs the same either way, since an isolated VPC would still
-   need its own cluster and NAT gateways. One account would mean staging and
-   prod are separated only by IAM policies, so a single overly broad policy
-   (Part 1's `s3:*` on `*`) would reach prod.
-2. **Shared, immutable ECR in a shared-services account** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
-3. **Karpenter for scale-out; staging sizing** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
-4. **Graviton (arm64) for all nodes.** At the sizes we use, Graviton costs
-   19% less than the x86 equivalent (Ireland on-demand: `t4g.large`
-   $0.0736/h vs `t3.large` $0.0912/h; `m7g.large` $0.0910/h vs `m7i.large`
-   $0.1124/h), consistent with AWS's "up to 20% less than comparable
-   x86-based Amazon EC2 instances" ([Graviton](https://aws.amazon.com/ec2/graviton/)).
-   Arm64 is mature: "Arm64 support within Linux distributions is largely
-   complete", and apps in interpreted or JIT-compiled languages "should run
-   as-is or with only minor modifications"; compiled languages need an arm64
-   build ([Graviton transition guide](https://github.com/aws/aws-graviton-getting-started/blob/main/transition-guide.md)).
-   *Tradeoff:* every image must be arm64. The four EKS add-ons ship arm64
-   builds for Kubernetes 1.37, the app image is built on an arm64 runner
-   (Part 3's corrected section), and any third-party image installed through
-   GitOps must publish arm64. The system node group's module rejects
-   non-Graviton instance types; Karpenter's NodePools (Part 4) must restrict
-   to arm64 too. ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
-5. **TLS ends at the ALB; ALB reachable only from Cloudflare's IP ranges** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
-6. **No WAF in staging** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
-7. **IRSA for the assets reader, Pod Identity for platform roles** ([runtime roles](docs/part-2-infrastructure.md#runtime-roles-and-assets))
-8. **Encryption: customer-managed KMS key for assets, AWS-managed for ECR** ([ECR](docs/part-2-infrastructure.md#ecr-shared-registry))
-9. **Cloudflare provider pinned exactly to 5.24.0** ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress))
-10. **Offline plans with an STS stand-in, checked against a real-account plan** ([EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter))
-11. **Spot capacity in staging, on-demand only in prod.** Staging's Karpenter
-   NodePool may launch Spot instances, "available at up to a 90% discount
-   compared to On-Demand prices" ([Spot](https://aws.amazon.com/ec2/spot/)).
-   Spot instances are reclaimed with "a 2 minute notice"; through the
-   interruption queue Terraform creates, Karpenter "will begin draining the
-   node while in parallel provisioning a new node"
-   ([Karpenter disruption](https://karpenter.sh/v1.16/concepts/disruption/)).
-   *Tradeoff:* staging pods can be rescheduled at any time, so staging is less
-   stable than prod under node loss. Prod serves checkout traffic and stays
-   on-demand; the system node group is on-demand in both.
-   ([NodePools](gitops/platform/staging/karpenter.yaml))
-12. **Self-managed Argo CD, one per cluster** ([Part 4](docs/part-4-gitops.md#argo-cd-self-managed-one-per-cluster))
-13. **Promote one image digest by Git commit; semver tags only** ([Part 4](docs/part-4-gitops.md#promotion-build-once-promote-the-digest))
-14. **Approvals through GitHub environments (public repo)** ([Part 4](docs/part-4-gitops.md#approvals-github-environments))
-15. **Canary on the ALB with ping-pong Services** ([Part 4](docs/part-4-gitops.md#canary-argo-rollouts-on-the-alb))
-16. **Rollback to the last healthy-tagged digest** ([Part 4](docs/part-4-gitops.md#rollback))
+1. **Separate AWS accounts for staging, prod and shared services.** The brief
+   allowed one account with isolated VPCs; I chose an account per
+   environment. What that buys:
+   - **Isolation:** no role in staging can reach prod without an explicit
+     cross-account trust, and a wrong apply stops at the account boundary.
+   - **Separate limits and costs by default:** quotas, API rate limits and
+     bills are per account. Inside one account, cost allocation tags could
+     split costs, but that has to be implemented explicitly and kept up on
+     every resource.
+   - **No extra infrastructure cost:** an isolated VPC would still need its
+     own cluster and NAT gateways, and the accounts themselves are free.
+
+   *Tradeoff:* cross-account wiring (the image pull policy, a state bucket
+   and credentials per account, more accounts to manage).
+2. **One shared, immutable image registry; promote the same digest.** ECR
+   lives in the shared-services account. Only CI can push; staging and prod
+   can only pull. What that buys:
+   - **What was tested is what runs:** a version is promoted by its digest,
+     so what passed staging is byte for byte what runs in prod.
+   - **Simple rollback:** going back is an older digest, already in the
+     registry.
+   - **One place to manage images:** one repository, one scan setting, one
+     retention policy.
+
+   *Tradeoff:* both environments depend on a registry in an account they
+   don't own, and pulling needs a cross-account policy, more accounts to manage.
+3. **Self-managed Argo CD, one per cluster.** Each cluster runs its own
+   Argo CD, installed once and then managed from Git, rather than one central
+   instance deploying to both. What that buys:
+   - **Isolation:** nothing in staging holds credentials to prod. A central
+     instance would hold admin access to every cluster: one target that
+     reaches everything.
+   - **Smaller blast radius:** an Argo CD outage or bad upgrade hits one
+     environment. Upgrades go to staging first, so staging also tests the
+     platform, not just the app.
+   - **Self-contained clusters:** no cross-account access from a hub to
+     prod's cluster, and each cluster is rebuilt from Git with two commands.
+
+   *Tradeoff:* two instances to maintain, no single view across environments.
+4. **Graviton (arm64) for every node:** the system node group and the
+   Karpenter NodePools. What that buys:
+   - **Cost:** about 19% cheaper than the x86 equivalent at these sizes.
+   - **No real compatibility cost:** arm64 is well supported now; Linux
+     distributions and most common software ship arm64 builds.
+
+   *Tradeoff:* every image that runs on the cluster must be arm64
+5. **Rollback to the last healthy-tagged digest.** When a version passes an
+   environment's health gate, CI tags it `healthy/<env>/<version>`. Rollback
+   picks the newest healthy version older than the current one, restores the
+   exact digest it was deployed with, and drops the tag of the version it
+   leaves, if it had one. What that buys:
+   - **Only known-good targets:** a rollback never lands on a version that
+     didn't pass this environment's gate.
+   - **One path:** the failed gate and a person run the same script, so an
+     automatic and a manual rollback give the same result. The demo runs show
+     it working ([Part 4](docs/part-4-gitops.md#demo-and-stubs)).
+
+   *Tradeoff:* Git tags are the record of what is known to be good, so
+   deleting or editing them by hand changes what a rollback picks.
+
+### Lesser decisions
+
+| Decision | Details |
+|---|---|
+| Staging sizing: smaller nodes, Spot allowed in staging, on-demand only in prod | [EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter), [COST_NOTES.md](COST_NOTES.md#node-autoscaling-policy) |
+| TLS ends at the ALB; the ALB accepts only Cloudflare's address ranges | [Edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress) |
+| Pod Identity for platform roles, IRSA for the assets reader | [Runtime roles](docs/part-2-infrastructure.md#runtime-roles-and-assets) |
+| Customer-managed KMS key for assets, AWS-managed for ECR | [ECR](docs/part-2-infrastructure.md#ecr-shared-registry) |
+| Cloudflare provider pinned exactly | [Edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress) |
+| Offline plans with a local STS stand-in, checked against a real-account plan | [EKS](docs/part-2-infrastructure.md#eks-cluster-and-karpenter) |
+| Approvals through GitHub environments | [Part 4](docs/part-4-gitops.md#approvals-github-environments) |
+| Canary on the ALB with ping-pong Services | [Part 4](docs/part-4-gitops.md#canary-argo-rollouts-on-the-alb) |
+| Backups by point-in-time recovery; region rebuild rather than a standby region | [ON-CALL.md](ON-CALL.md) |
