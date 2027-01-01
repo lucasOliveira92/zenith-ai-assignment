@@ -15,50 +15,48 @@ real.
 
 ## SLOs
 
-Both measured at the ALB (the ingress), from its CloudWatch metrics:
+Both SLOs (service level objectives) are measured at the ALB (the ingress),
+from its CloudWatch metrics:
 
 | SLO | Target | Measured as |
 |---|---|---|
 | SLO1: availability | ≥ 99.9% per month | 1 − errors ÷ requests. Errors: app 5xx + ALB 5xx. Requests: `RequestCount` + ALB 503 |
 | SLO2: latency | P95 ≤ 300 ms | Requests within 300 ms ÷ `RequestCount` ≥ 95% per month |
 
-- **ALB 503 is added to the total.** `RequestCount` "is only incremented for
-  requests where the load balancer node was able to choose a target", and the
-  ALB returns 503 when there are "no registered targets, or all of the
-  registered targets are in an `unused` state"
+- **ALB 503 is added to the total.** `RequestCount` skips requests the ALB
+  couldn't send to a pod, and those get a 503
   ([metrics](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html),
   [503](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html)).
-  Without it, a full outage reads as 0 requests and never alerts. ALB 502 and
-  504 come after a target was chosen, so they are already counted.
+  Without adding them, a full outage reads as 0 requests and never alerts.
+  ALB 502 and 504 come after a target was chosen, so they are already
+  counted.
 - **SLO2 is a count, not a percentile.** "95% of requests within 300 ms" is
   the same promise as P95 ≤ 300 ms, and counts add up over a month where
   percentiles don't. "Within 300 ms" is CloudWatch's trimmed count
-  `TC(:0.3)` on `TargetResponseTime`, which the ALB supports; AWS calls it
-  "an interpolated, approximate value"
+  `TC(:0.3)` on `TargetResponseTime`, an approximate value
   ([statistics](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Statistics-definitions.html)).
-  `TargetResponseTime` runs until "the target starts to send the response
-  headers".
 - 4xx are not errors: they are the client's.
 
 ## Data flow
 
 | Component | Role |
 |---|---|
-| YACE v0.69.0 | Reads the ALB's metrics from CloudWatch and exposes them for scraping. Pinned: below 1.0, "any new release might introduce breaking changes" ([YACE](https://github.com/prometheus-community/yet-another-cloudwatch-exporter)) |
+| YACE (Yet Another CloudWatch Exporter) v0.69.0 | Reads the ALB's metrics from CloudWatch and exposes them for scraping. Pinned: releases before 1.0 may break compatibility ([YACE](https://github.com/prometheus-community/yet-another-cloudwatch-exporter)) |
 | OTel SDK, in the app | Request-duration histogram per pod, with a 0.3 s bucket added (the default buckets go from 0.25 to 0.5, [OTel](https://opentelemetry.io/docs/specs/semconv/http/http-metrics/)) |
 | OTel Collector, one Deployment | Receives the app's metrics, adds the pod's labels, forwards them. A central Deployment rather than one per node: only app metrics are collected |
-| VictoriaMetrics | Stores metrics; "a drop-in replacement for Prometheus in Grafana, because it supports the Prometheus querying API" ([docs](https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/)) |
+| VictoriaMetrics | Stores metrics; accepts Prometheus queries, so Grafana reads it as Prometheus ([docs](https://docs.victoriametrics.com/victoriametrics/single-server-victoriametrics/)) |
 | vmalert → Alertmanager | Evaluates the rules (Prometheus syntax) and sends alerts to Alertmanager for routing ([vmalert](https://docs.victoriametrics.com/victoriametrics/vmalert/)) |
 | Grafana | Dashboards |
 | Sentry | App exceptions, grouped into issues |
 
 ## Decisions
 
-**SLIs at the ALB.** The brief measures at the ingress, and the ALB counts
-errors the app never sees (503 with no pods). *Tradeoff:* CloudWatch data is
+**Indicators (SLIs: service level indicators) at the ALB.** The brief
+measures at the ingress, and the ALB counts errors the app never sees (503
+with no pods). *Tradeoff:* CloudWatch data is
 per minute and arrives minutes late, so alerts fire later than in-cluster
-metrics would; YACE's CloudWatch calls cost money ("0.01 Dollar for 1.000 …
-Api Requests", per its README).
+metrics would; YACE's CloudWatch calls are billed (about $0.01 per 1,000 API
+requests, per its README).
 
 **YACE into VictoriaMetrics, not CloudWatch alarms.** Leaving the metrics in
 CloudWatch (Grafana reads CloudWatch directly; ALB alerts as CloudWatch
@@ -73,12 +71,12 @@ is immediate and per version. Same thresholds as the SLOs. `/healthz` stays
 wired until these metrics exist: the switch is described in the
 [template](observability/analysis-template-slo.yaml).
 
-**App metrics from the SDK, not from eBPF tools.** Tools that read metrics
-from the node need no code changes, but they run as root or privileged, and
-OBI's docs say metrics "can go missing after a Kubernetes Pod starts or
-restarts": exactly when a canary is checked
-([OBI](https://opentelemetry.io/docs/zero-code/obi/)). *Tradeoff:* each
-service needs a few lines of code.
+**App metrics from the SDK, not from eBPF tools.** eBPF tools read metrics
+from the node's kernel, such as OBI (OpenTelemetry's zero-code
+instrumentation). They need no code changes, but they run as root or
+privileged, and may miss metrics right after a pod starts: exactly when a
+canary is checked ([OBI](https://opentelemetry.io/docs/zero-code/obi/)).
+*Tradeoff:* each service needs a few lines of code.
 
 ## Alerts
 
@@ -114,9 +112,9 @@ Behaviour, checked by `promtool test rules`:
 
 ## Sentry
 
-The app's Sentry SDK sends exceptions to a project identified by its DSN. The
-DSN is plain configuration, not a secret: "DSNs are safe to keep public
-because they only allow submission of new events"
+The app's Sentry SDK sends exceptions to a project identified by its DSN (the
+project's key). The DSN only allows sending new events, so it is
+configuration, not a secret
 ([Sentry](https://docs.sentry.io/concepts/key-terms/dsn-explainer/)); if
 abused, it is rotated.
 
@@ -125,9 +123,7 @@ abused, it is rotated.
 - Deploy YACE, the OTel Collector, VictoriaMetrics, vmalert, Alertmanager and
   Grafana as pinned GitOps add-ons.
 - Instrument the app: OTel SDK with the 0.3 s bucket, and the Sentry SDK.
-- SLO2 recording rules on `TC(:0.3)`. In YACE v0.69.0's source, the
-  statistic name is passed to CloudWatch unchanged; not run, since there is
-  no ALB.
+- SLO2 recording rules on `TC(:0.3)`. Not run, since there is no ALB.
 - Switch the canary to the SLO template.
 - Alert when YACE stops reporting: missing metrics currently read as no
   traffic.
