@@ -68,7 +68,7 @@ app turns Degraded.
 **Stubbed:** no cluster exists, so the gate reads the repository variable
 `HEALTH_GATE_STUB` (`pass` or `fail`). For real, CI can't reach the private
 cluster, so Argo CD reports out: its built-in notifications (part of the
-chart we install) set a GitHub commit status on the deploy commit, and the
+installed chart) set a GitHub commit status on the deploy commit, and the
 gate waits for it. That needs a GitHub App and its key in the cluster; it is
 not configured here.
 
@@ -123,15 +123,15 @@ prod.
 - AWS Identity Center is "Required for Argo CD authentication (local users
   are not supported)"
   ([prerequisites](https://docs.aws.amazon.com/eks/latest/userguide/create-argocd-capability.html)).
-  We have no Identity Center setup.
+  There is no Identity Center (AWS single sign-on) setup.
 - $0.03 per capability-hour plus $0.0015 per Application-hour
   ([pricing](https://aws.amazon.com/eks/pricing/), US East example rates):
-  with our 8 Applications per cluster, about $30/month per cluster.
+  with 8 Applications per cluster, about $30/month per cluster.
 - The AWS pages I read don't say which Argo CD version runs or how to pin it,
   so the version would not be in Git.
 
-*Tradeoff of self-managed:* we upgrade and patch Argo CD ourselves, and it
-runs on our nodes.
+*Tradeoff of self-managed:* the team upgrades and patches Argo CD, and it
+runs on the cluster's own nodes.
 
 ### Layout and sync waves
 
@@ -225,7 +225,7 @@ Trivy's Kubernetes checks skip the pod spec inside a Rollout (a privileged
 Rollout scored 0), so the script also scans it converted to a Deployment.
 
 **Local canary lab** (Docker Desktop Kubernetes 1.37, Argo Rollouts v1.11.0,
-our Rollout without the ALB parts: two plain Services instead of ping-pong,
+the same Rollout without the ALB parts: two plain Services instead of ping-pong,
 shorter analysis):
 
 | Behaviour | Observed |

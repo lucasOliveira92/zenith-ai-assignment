@@ -58,7 +58,7 @@ layer sharing:
 At 10 pushes a day, 500 images is about 50 days of rollback history.
 Enhanced scanning (Amazon Inspector) would add $0.09 per pushed image
 ([Inspector pricing](https://aws.amazon.com/inspector/pricing/)), about $27 a
-month at 300 pushes: what we'd ship next. The price of basic scanning is not
+month at 300 pushes: what I'd add next. The price of basic scanning is not
 stated on the pages above.
 
 ## CI push role (GitHub OIDC)
@@ -103,7 +103,7 @@ the repository ARNs as `arn:<partition>:ecr:<region>:<account>:repository/<name>
 provider, since the trust policy no longer references it.
 
 **Trivy.** Clean. Trivy evaluates this policy (adding `s3:*` raised
-`AWS-0345`), but in our runs it did not flag `ecr:*` or `Resource = "*"` on
+`AWS-0345`), but in my runs it did not flag `ecr:*` or `Resource = "*"` on
 the ECR actions. The tests are the guard here.
 
 **Tests** (`modules/github-oidc/tests/github_oidc.tftest.hcl`, 5 plan-only runs):
@@ -299,7 +299,7 @@ Roles come from
 `iam_policy.json`, compared statement by statement with the v3.8.0 release:
 the module adds `wafv2:ListWebACLs` and lacks `secretsmanager:CreateSecret`
 on `elasticloadbalancing-nlb*` secrets, added upstream in a commit titled
-"Support NLB QUIC connection ID (CID) encryption". We use ALB ingress, not
+"Support NLB QUIC connection ID (CID) encryption". This setup uses ALB ingress, not
 that NLB feature, so the module's policy is kept.
 
 **Secrets.** External Secrets Operator copies values from Secrets Manager
@@ -371,7 +371,7 @@ AWS Load Balancer Controller creates from the Ingress.
 |---|---|---|
 | Zones | One per env | Staging and prod are isolated, and "no WAF in staging" is built into the setup rather than an exclusion rule. A subdomain as its own zone is an Enterprise feature ([subdomain setup](https://developers.cloudflare.com/dns/zone-setups/subdomain-setup/)); chosen for readable names. |
 | WAF | Prod only: Cloudflare Managed and OWASP Core rulesets, Cloudflare's default actions, on every request (`expression = "true"`) | The brief sets no rule requirements, so sensible defaults. Each rule has a `ref` so rule IDs stay stable ([rule ID changes](https://developers.cloudflare.com/terraform/troubleshooting/rule-id-changes/)). |
-| Merchant hostnames | Cloudflare for SaaS custom hostname, `custom_origin_server = alb.<zone>`, certificate `method = "txt"`, `type = "dv"` | With a custom origin, Cloudflare connects to the ALB with the origin's name as SNI; with the fallback origin it would send the merchant's hostname ([connection details](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/reference/connection-details/)), which our certificate can't match. TXT validation lets the certificate be issued before the merchant moves traffic ([validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/security/certificate-management/issue-and-validate/validate-certificates/)). The fallback origin (`alb.<zone>`) exists because Cloudflare for SaaS requires one. |
+| Merchant hostnames | Cloudflare for SaaS custom hostname, `custom_origin_server = alb.<zone>`, certificate `method = "txt"`, `type = "dv"` | With a custom origin, Cloudflare connects to the ALB with the origin's name as SNI; with the fallback origin it would send the merchant's hostname ([connection details](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/reference/connection-details/)), which the ALB's certificate can't match. TXT validation lets the certificate be issued before the merchant moves traffic ([validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/security/certificate-management/issue-and-validate/validate-certificates/)). The fallback origin (`alb.<zone>`) exists because Cloudflare for SaaS requires one. |
 | Edge TLS | `ssl = strict`, `always_use_https = on`, `min_tls_version = 1.2` | Full (strict) verifies the ALB certificate. It connects to the origin over HTTP for HTTP requests ([Full strict](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)), so the edge redirect is what keeps plain HTTP from reaching the ALB. |
 | ALB certificate | ACM public certificate for `alb.<zone>` and `checkout.<zone>`, DNS-validated through a DNS-only Cloudflare record | The names Cloudflare connects with; narrower than a wildcard. ACM renews it "as long as the certificate is in use and your CNAME record remains in place" ([DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)); no private key in Terraform state. Full (strict) trusts public CAs, and Amazon Root CA 1–4 are in Cloudflare's [`cfssl_trust`](https://github.com/cloudflare/cfssl_trust) bundle (checked). No additional charge ([ACM pricing](https://aws.amazon.com/certificate-manager/pricing/)). |
 | ALB security group | Inbound 443 from Cloudflare's 15 IPv4 ranges only; outbound only to the VPC on 8080 | The ALB can't be reached directly from the internet. Ranges pinned from [cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4) (retrieved 2026-12-28) and refreshed by hand when Cloudflare changes them. |
@@ -393,14 +393,14 @@ certificate ARN and security group ID come from `terraform output` per env.
 | `scheme` | `internet-facing` | Controller default is `internal`; Cloudflare must reach it |
 | `listen-ports` | `[{"HTTPS": 443}]` | No port-80 listener |
 | `ssl-policy` | `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` | AWS's recommended policy, TLS 1.2/1.3 ([TLS policies](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html)); the controller default is `ELBSecurityPolicy-2016-08` ([annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/)), which allows TLS 1.0. Cloudflare's [origin cipher suites](https://developers.cloudflare.com/ssl/origin-configuration/cipher-suites/) overlap with it. |
-| `security-groups` | ours, from Terraform | Without it, the controller creates a group open to `inbound-cidrs`, default `0.0.0.0/0` |
-| `manage-backend-security-group-rules` | `"true"` | With our own group, the controller otherwise leaves the node/pod rules to us |
+| `security-groups` | the platform's, from Terraform | Without it, the controller creates a group open to `inbound-cidrs`, default `0.0.0.0/0` |
+| `manage-backend-security-group-rules` | `"true"` | With the platform's own group, the controller otherwise leaves the node/pod rules to Terraform |
 | `target-type` | `ip` | Straight to pod IPs |
 | `healthcheck-path` | `/healthz` | Part 4's health endpoint |
 
 **TLS ends at the ALB.** The ALB-to-pod hop is HTTP inside the VPC, allowed
 only from the ALB's security groups. For this exercise that is enough; for a
-more complex architecture we would likely use a service mesh such as Istio
+more complex architecture I would use a service mesh such as Istio
 for mutual TLS between services. The other option was ALB re-encryption
 (`backend-protocol: HTTPS`): every pod would need to serve TLS, which is more
 work than the assets bucket's single policy, hence the inconsistency with
@@ -415,14 +415,14 @@ ingress deploy; then the real hostname goes in and a second `apply` points
 `cloudflare_ruleset` (a dry run of the rules) that crashes the provider when
 the API can't be reached (observed on 5.25.0, 5.28.1, 5.29.0 and 5.30.0;
 the versions tested from 5.0.0 to 5.24.0 plan offline). With 5.24.0, offline
-plans need no Cloudflare token or stand-in. Nothing we use needs a newer
-version; the one later fix that applies to our records (comparing CNAME
+plans need no Cloudflare token or stand-in. Nothing this setup uses needs a newer
+version; the one later fix that applies to these records (comparing CNAME
 values with a trailing dot, fixed in 5.29.0) is handled by trimming the dot
 from ACM's validation values.
 
 **Trivy.** Clean, scanning Terraform only (`--misconfig-scanners terraform`):
 by default Trivy also scans example Kubernetes YAML inside the downloaded EKS
-module (`.terraform/modules/…/examples/`), which isn't ours. Trivy's
+module (`.terraform/modules/…/examples/`), which isn't this repo's code. Trivy's
 `AWS-0107` flags `0.0.0.0/0` on port 22 but not on 443 (tested), so the
 module test is what guards "Cloudflare only". A mutation (port 22 and
 `0.0.0.0/0`) was flagged at `modules/edge/alb.tf`, so the module is scanned.

@@ -28,7 +28,7 @@ locals {
 # --- Certificate --------------------------------------------------------------
 
 # Cloudflare connects with alb.<zone> for merchant traffic (custom origin) and
-# checkout.<zone> for our own hostname. ACM renews it while the validation
+# checkout.<zone> for the platform's own hostname. ACM renews it while the validation
 # record stays in place.
 locals {
   certificate_names = [local.alb_hostname, local.checkout_hostname]

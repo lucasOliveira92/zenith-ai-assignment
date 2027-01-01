@@ -40,7 +40,7 @@ Rollout (needs metrics-server), so traffic adds pods and pods add nodes.
 
 ## Edge: Cloudflare, not CloudFront
 
-The brief fixes Cloudflare; the comparison is what it costs us.
+The brief fixes Cloudflare; the comparison is what it costs.
 
 | | Cloudflare (chosen) | CloudFront |
 |---|---|---|

@@ -10,7 +10,7 @@ Argo CD's source.
 No standard sets these for a checkout database: AWS says the organization
 defines them from the business impact
 ([AWS DR whitepaper](https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/business-continuity-plan-bcp.html)).
-*Assumption:* ours follow from SLO1 (99.9% a month = 43 minutes of downtime).
+*Assumption:* these targets follow from SLO1 (99.9% a month = 43 minutes of downtime).
 
 | Failure | Data lost (recovery point) | Downtime (recovery time) |
 |---|---|---|

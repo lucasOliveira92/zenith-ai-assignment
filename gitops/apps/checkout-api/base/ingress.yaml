@@ -21,7 +21,7 @@ metadata:
     # AWS's recommended policy (TLS 1.2/1.3); the controller's default is
     # ELBSecurityPolicy-2016-08, which allows TLS 1.0.
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
-    # Our security group (443 from Cloudflare only) instead of one the
+    # The platform's security group (443 from Cloudflare only) instead of one the
     # controller would create open to 0.0.0.0/0.
     alb.ingress.kubernetes.io/security-groups: "<set by overlay>"
     # The controller still opens the node/pod security group to the ALB.

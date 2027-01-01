@@ -47,7 +47,7 @@ plan-only tests.
 Options considered:
 
 - **Override the bucket and key ARNs in the tests** (`override_resource`
-  with `override_during = plan`). In our run the policy JSON stayed unknown,
+  with `override_during = plan`). In my run the policy JSON stayed unknown,
   consistent with the rule above: the bucket is still being created in the
   plan.
 - **Mock provider, or `override_data` on the policy.** A mock provider

@@ -106,7 +106,7 @@ Behaviour, checked by `promtool test rules`:
 
 | Dashboard | Panels | Answers |
 |---|---|---|
-| SLO | Availability over 30 days; error budget left; burn rate (1 h, 6 h); share of requests within 300 ms over 30 days | Are we keeping the promise this month? |
+| SLO | Availability over 30 days; error budget left; burn rate (1 h, 6 h); share of requests within 300 ms over 30 days | Is the promise kept this month? |
 | Traffic | Requests per minute; 5xx split by ALB and app; p95 latency per minute | What is happening now? |
 | Canary | Error rate and share within 300 ms, per version | Is the new version worse than the old one? |
 
