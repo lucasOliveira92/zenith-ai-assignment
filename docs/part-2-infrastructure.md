@@ -37,14 +37,11 @@ so moving to KMS later means a new repository.
   repository-level API "is being deprecated, in favor of specifying the image
   scanning configuration at the registry level"
   ([PutImageScanningConfiguration](https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_PutImageScanningConfiguration.html)).
-  AWS doesn't document which setting wins if both are set, so the repository
-  setting is not added just to satisfy the scanner.
+  The repository setting is not added just to satisfy the scanner.
 - `AWS-0033` (LOW, not KMS-encrypted): the encryption choice above.
 
-Scans run from `envs/shared`, not from the module alone: with `for_each` over
-an unset variable, a module-only scan found no repositories and reported
-clean. The suppressions were checked to be specific: switching to mutable
-tags still raised `AWS-0031`.
+Scanned from `envs/shared` (a module-only scan sees no repositories). The
+suppressions are specific: switching to mutable tags still raised `AWS-0031`.
 
 **Cost** ([ECR pricing](https://aws.amazon.com/ecr/pricing/): storage $0.10
 per GB-month; same-region transfer to other services $0.00). Worst case, no
@@ -58,8 +55,7 @@ layer sharing:
 At 10 pushes a day, 500 images is about 50 days of rollback history.
 Enhanced scanning (Amazon Inspector) would add $0.09 per pushed image
 ([Inspector pricing](https://aws.amazon.com/inspector/pricing/)), about $27 a
-month at 300 pushes: what I'd add next. The price of basic scanning is not
-stated on the pages above.
+month at 300 pushes: what I'd add next.
 
 ## CI push role (GitHub OIDC)
 
@@ -80,27 +76,17 @@ CI job touches the clusters.
 | Permissions | `ecr:GetAuthorizationToken` on `*`; `BatchCheckLayerAvailability`, `InitiateLayerUpload`, `UploadLayerPart`, `CompleteLayerUpload`, `PutImage` on the repository ARNs | Push actions from AWS's [push example](https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policy-examples.html). `GetAuthorizationToken` has no resource type in the [authorization reference](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonelasticcontainerregistry.html), so it can't be scoped. No pull, no delete. |
 | Session length | 1 hour (default) | Revisited in Part 3, whose failure is an expired token. |
 
-**Options considered for `sub`** ([GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)):
+**`sub` scope.** `main` + `v*` tags, so anyone who can push to `main` or
+create `v*` tags can push images, and branch and tag protection matter.
+Rejected: `main` only (semver would need a separate retag step) and a GitHub
+environment (the branch check would live in GitHub settings, outside
+Terraform;
+[GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)).
+Pull-request runs never match, and the module rejects refs outside
+`refs/heads/` and `refs/tags/`.
 
-- **`main` + `v*` tags (chosen).** Anyone who can push to `main` or create
-  `v*` tags can push images, so branch and tag protection matter.
-- **`main` only.** Semver would have to be added to an existing image in a
-  separate step.
-- **A GitHub environment.** GitHub replaces the ref in `sub` with the
-  environment name when a job uses one (the branch is included "only if the
-  job doesn't reference an environment"). The branch check would then live in
-  the environment's settings, outside Terraform.
-- **Never `pull_request`.** Pull-request runs must not push images; their
-  `sub` (`…:pull_request`) never matches, and the module rejects refs that
-  don't start with `refs/heads/` or `refs/tags/`.
-
-**Plan-time ARNs.** As in Part 1, both policies are built from known values so
-they render in the plan and can be tested: the provider ARN as
-`arn:<partition>:iam::<account>:oidc-provider/token.actions.githubusercontent.com`
-([IAM identifiers](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html)),
-the repository ARNs as `arn:<partition>:ecr:<region>:<account>:repository/<name>`
-(authorization reference above). The role has an explicit `depends_on` on the
-provider, since the trust policy no longer references it.
+**Plan-time ARNs.** As in Part 1, the provider and repository ARNs are built
+from known values, so both policies render in the plan and are tested.
 
 **Trivy.** Clean. Trivy evaluates this policy (adding `s3:*` raised
 `AWS-0345`), but in my runs it did not flag `ecr:*` or `Resource = "*"` on
@@ -139,12 +125,9 @@ work.
 | Default security group | all rules removed | all rules removed | The module adopts it with empty rule lists; the provider "immediately removes all ingress and egress rules" when it starts managing it ([provider docs](https://github.com/hashicorp/terraform-provider-aws/blob/main/website/docs/r/default_security_group.html.markdown)). |
 | Subnet tags | public `kubernetes.io/role/elb = 1`, private `kubernetes.io/role/internal-elb = 1` | same | Subnet discovery for the AWS Load Balancer Controller ([controller docs](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/deploy/subnet_discovery/)). |
 
-**Address math.** A `/16` holds 65,536 addresses. Each private `/19` holds
-8,192 and each public `/24` 256 (AWS reserves 5 per subnet,
-[subnet sizing](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)).
-The six subnets use about 39% of the range; the rest is free for later (e.g.
-database subnets). Private subnets are large because pods take addresses from
-them.
+**Address space.** The six subnets use about 39% of the `/16`; the rest is
+free for later (e.g. database subnets). Private subnets are large because
+pods take addresses from them.
 
 **NAT gateways: one per zone in both envs.** With a shared one, if its zone
 goes down, "resources in the other Availability Zones lose internet access"
@@ -160,9 +143,7 @@ module creates the log group and its IAM role. The module default keeps the
 logs forever, so retention is set to 90 days, matching the EKS control-plane
 logs. This comes with CloudWatch Logs ingestion and storage costs ($0.50 per
 GB ingested in the [CloudWatch pricing](https://aws.amazon.com/cloudwatch/pricing/)
-N. Virginia example); the volume isn't predictable up front. The module reads
-the account ID during plan, which the offline plans answer with the STS
-stand-in (see EKS below), and the tests with `override_data`.
+N. Virginia example); the volume isn't predictable up front.
 
 **Tests** (`modules/network/tests/network.tftest.hcl`, 6 plan-only runs):
 
@@ -234,18 +215,12 @@ system nodes about $199 (prod) and $107 (staging).
   ([control plane logs](https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html));
   the volume isn't predictable up front. The module keeps them 90 days.
 - `AWS-0104` (CRITICAL, node outbound traffic to any address): suppressed.
-  It covers every node: Karpenter's nodes share the node security group
-  through the discovery tag. Nodes need AWS APIs and external registries,
-  and security group rules take IP ranges, prefix lists or security groups,
-  not domain names
+  Nodes need AWS APIs and external registries, and security group rules
+  can't filter by domain name
   ([security group rules](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html)).
-  Restricting it means interface endpoints for each AWS service in use
-  ([private clusters](https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html);
-  about 9 here, $0.01 per hour per zone each in
-  [PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)'s
-  example, roughly $197 a month per env), mirroring external images into
-  ECR, and a domain-aware egress filter. With this many services, that's a
-  separate project, with its own cost.
+  Restricting it needs VPC endpoints (about $197 a month per env,
+  [PrivateLink pricing](https://aws.amazon.com/privatelink/pricing/)),
+  mirrored images and an egress filter: a separate project.
 - `AWS-0342` (Karpenter `iam:PassRole`): suppressed. The module scopes it to
   Karpenter's node role only, with `iam:PassedToService` set to EC2;
   Karpenter needs it to launch nodes with that role.
@@ -253,13 +228,11 @@ system nodes about $199 (prod) and $107 (staging).
 Suppressions are specific: a public endpoint still raised `AWS-0040` and
 `AWS-0041`, and `s3:*` on the Karpenter policy raised `AWS-0345`.
 
-**Offline plans.** The EKS module and the Karpenter submodule always read the
-account ID during plan (`data "aws_caller_identity"`) and have no input to
-skip it, so with placeholder credentials plan fails (observed:
-`GetCallerIdentity … 403`). `scripts/fake_sts.py` answers that one call
-locally; the generated override points the provider's STS endpoint at it,
-and both are removed when the script exits. Checked against a real account
-(staging, read-only, local state): the same resource count as offline.
+**Offline plans.** The EKS modules always read the account ID during plan,
+which fails with placeholder credentials. `scripts/fake_sts.py` answers that
+one call locally, only during `plan-offline.sh`. Checked against a real
+account (staging, read-only, local state): the same resource count as
+offline.
 
 **Tests** (`modules/eks/tests/eks.tftest.hcl`, 6 plan-only runs;
 `override_data` answers the account-ID reads):
@@ -295,12 +268,9 @@ Roles come from
 | Load Balancer Controller | `kube-system/aws-load-balancer-controller` | Module's built-in controller policy |
 | External Secrets Operator | `external-secrets/external-secrets` | Read secrets under `zenith-<env>/*` |
 
-**Load Balancer Controller policy.** The module's copy of the controller's
-`iam_policy.json`, compared statement by statement with the v3.8.0 release:
-the module adds `wafv2:ListWebACLs` and lacks `secretsmanager:CreateSecret`
-on `elasticloadbalancing-nlb*` secrets, added upstream in a commit titled
-"Support NLB QUIC connection ID (CID) encryption". This setup uses ALB ingress, not
-that NLB feature, so the module's policy is kept.
+**Load Balancer Controller policy.** The module's built-in policy, compared
+with the controller's v3.8.0 release. It lacks one permission, for a Network
+Load Balancer feature this setup doesn't use.
 
 **Secrets.** External Secrets Operator copies values from Secrets Manager
 into Kubernetes Secrets, so only its role reads Secrets Manager and the app's
@@ -346,10 +316,8 @@ known ARN.
 | `access-logs` | 4 | Delivery policy widened; SSE-KMS; ACLs enabled; versioning off; invalid account or no sources |
 | `platform-roles` | 2 | A role bound to the wrong namespace or service account; a non-Secrets Manager ARN |
 
-The controller policies are built inside the community module and not
-exposed, so the plan output is their check. Mutations (`aws:kms`,
-`aws:SourceAccount = "*"`, `default` instead of `kube-system`) fail the
-matching runs; an unsuppressed second secret still raised `AWS-0098`.
+The controller policies are built inside the community module, so the plan
+output is their check. Deliberately broken copies fail the matching runs.
 
 ## Cloudflare edge and ingress
 
@@ -373,7 +341,7 @@ AWS Load Balancer Controller creates from the Ingress.
 | WAF | Prod only: Cloudflare Managed and OWASP Core rulesets, Cloudflare's default actions, on every request (`expression = "true"`) | The brief sets no rule requirements, so sensible defaults. Each rule has a `ref` so rule IDs stay stable ([rule ID changes](https://developers.cloudflare.com/terraform/troubleshooting/rule-id-changes/)). |
 | Merchant hostnames | Cloudflare for SaaS custom hostname, `custom_origin_server = alb.<zone>`, certificate `method = "txt"`, `type = "dv"` | With a custom origin, Cloudflare connects to the ALB with the origin's name as SNI; with the fallback origin it would send the merchant's hostname ([connection details](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/reference/connection-details/)), which the ALB's certificate can't match. TXT validation lets the certificate be issued before the merchant moves traffic ([validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/security/certificate-management/issue-and-validate/validate-certificates/)). The fallback origin (`alb.<zone>`) exists because Cloudflare for SaaS requires one. |
 | Edge TLS | `ssl = strict`, `always_use_https = on`, `min_tls_version = 1.2` | Full (strict) verifies the ALB certificate. It connects to the origin over HTTP for HTTP requests ([Full strict](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)), so the edge redirect is what keeps plain HTTP from reaching the ALB. |
-| ALB certificate | ACM public certificate for `alb.<zone>` and `checkout.<zone>`, DNS-validated through a DNS-only Cloudflare record | The names Cloudflare connects with; narrower than a wildcard. ACM renews it "as long as the certificate is in use and your CNAME record remains in place" ([DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)); no private key in Terraform state. Full (strict) trusts public CAs, and Amazon Root CA 1–4 are in Cloudflare's [`cfssl_trust`](https://github.com/cloudflare/cfssl_trust) bundle (checked). No additional charge ([ACM pricing](https://aws.amazon.com/certificate-manager/pricing/)). |
+| ALB certificate | ACM public certificate for `alb.<zone>` and `checkout.<zone>`, DNS-validated through a DNS-only Cloudflare record | The names Cloudflare connects with; narrower than a wildcard. ACM renews it "as long as the certificate is in use and your CNAME record remains in place" ([DNS validation](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)); no private key in Terraform state. No additional charge ([ACM pricing](https://aws.amazon.com/certificate-manager/pricing/)). |
 | ALB security group | Inbound 443 from Cloudflare's 15 IPv4 ranges only; outbound only to the VPC on 8080 | The ALB can't be reached directly from the internet. Ranges pinned from [cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4) (retrieved 2026-12-28) and refreshed by hand when Cloudflare changes them. |
 | Tenant validation | The app's job | One catch-all Ingress rule with no host; the app identifies the merchant from the `Host` header and rejects unknown hostnames. |
 
@@ -390,7 +358,7 @@ certificate ARN and security group ID come from `terraform output` per env.
 |---|---|---|
 | `scheme` | `internet-facing` | Controller default is `internal`; Cloudflare must reach it |
 | `listen-ports` | `[{"HTTPS": 443}]` | No port-80 listener |
-| `ssl-policy` | `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` | AWS's recommended policy, TLS 1.2/1.3 ([TLS policies](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html)); the controller default is `ELBSecurityPolicy-2016-08` ([annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/)), which allows TLS 1.0. Cloudflare's [origin cipher suites](https://developers.cloudflare.com/ssl/origin-configuration/cipher-suites/) overlap with it. |
+| `ssl-policy` | `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` | AWS's recommended policy, TLS 1.2/1.3 ([TLS policies](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html)); the controller default is `ELBSecurityPolicy-2016-08` ([annotations](https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/)), which allows TLS 1.0. |
 | `security-groups` | the platform's, from Terraform | Without it, the controller creates a group open to `inbound-cidrs`, default `0.0.0.0/0` |
 | `manage-backend-security-group-rules` | `"true"` | With the platform's own group, the controller otherwise leaves the node/pod rules to Terraform |
 | `target-type` | `ip` | Straight to pod IPs |
@@ -410,21 +378,17 @@ ingress deploy; then the real hostname goes in and a second `apply` points
 `alb.<zone>` at it.
 
 **Provider pinned to 5.24.0.** 5.25.0 added a plan-time API call to
-`cloudflare_ruleset` (a dry run of the rules) that crashes the provider when
-the API can't be reached (observed on 5.25.0, 5.28.1, 5.29.0 and 5.30.0;
-the versions tested from 5.0.0 to 5.24.0 plan offline). With 5.24.0, offline
-plans need no Cloudflare token or stand-in. Nothing this setup uses needs a newer
+`cloudflare_ruleset` that crashes the provider when the API can't be reached
+(observed on 5.25.0, 5.28.1, 5.29.0 and 5.30.0). With 5.24.0, offline plans need no Cloudflare token
+or stand-in. Nothing this setup uses needs a newer
 version; the one later fix that applies to these records (comparing CNAME
 values with a trailing dot, fixed in 5.29.0) is handled by trimming the dot
 from ACM's validation values.
 
-**Trivy.** Clean, scanning Terraform only (`--misconfig-scanners terraform`):
-by default Trivy also scans example Kubernetes YAML inside the downloaded EKS
-module (`.terraform/modules/…/examples/`), which isn't this repo's code. Trivy's
-`AWS-0107` flags `0.0.0.0/0` on port 22 but not on 443 (tested), so the
-module test is what guards "Cloudflare only". A mutation (port 22 and
-`0.0.0.0/0`) was flagged at `modules/edge/alb.tf`, so the module is scanned.
-The Ingress is valid against the Kubernetes 1.37 schema (`kubeconform
+**Trivy.** Clean, scanning Terraform only (the downloaded EKS module
+contains example YAML that isn't this repo's code). Trivy doesn't flag
+`0.0.0.0/0` on port 443 (tested), so the module test is what guards
+"Cloudflare only". The Ingress is valid against the Kubernetes 1.37 schema (`kubeconform
 -strict`) and clean in Trivy.
 
 **Tests** (`modules/edge/tests/edge.tftest.hcl`, 10 plan-only runs, no
