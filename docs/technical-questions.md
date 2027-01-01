@@ -22,6 +22,7 @@ Some of the possible suspects:
 To narrow it down, I'd try the same request from the node and from a pod in
 another zone. Node fails too: it's the subnet or beyond. Only one zone fails:
 that zone's NAT gateway. Only this pod fails: a policy on the pod.
+
 ## Q2: overlapping network ranges
 
 Overlap means two networks use some of the same private addresses: for
@@ -104,8 +105,7 @@ Other reasons to keep Cluster Autoscaler:
   Azure; on most others (GCP included) it is community-maintained. Cluster
   Autoscaler is the established choice everywhere, and one tool across every
   platform can matter more than the best tool on one.
-- **Maturity.** Cluster Autoscaler has been around much longer; AWS still
-  calls Karpenter relatively new.
+- **Maturity.** Cluster Autoscaler has been around much longer.
 
 Karpenter is a poor fit when:
 
