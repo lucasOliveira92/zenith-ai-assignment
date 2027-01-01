@@ -50,13 +50,11 @@ version that reaches prod is always an explicit, readable decision.
 **Approve** button, and only then runs. These jobs only write to Git; they
 have no AWS credentials.
 
-GitHub: "If you are on a GitHub Free, GitHub Pro, or GitHub Team plan,
-required reviewers are only available for public repositories"
+The repo is public because required reviewers on GitHub's Free, Pro and
+Team plans need a public repository
 ([docs](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)).
-This repo is public for that reason. A private repo would need GitHub
-Enterprise, or an issue-comment approval action such as
-`trstringer/manual-approval`, which adds a third-party action with
-`issues: write` to the deploy path.
+A private repo would need GitHub Enterprise, or a third-party approval action
+in the deploy path.
 
 ## Health gate
 
@@ -72,10 +70,8 @@ installed chart) set a GitHub commit status on the deploy commit, and the
 gate waits for it. That needs a GitHub App and its key in the cluster; it is
 not configured here.
 
-*Alternative, no GitHub App:* the gate polls the app through its public URL
-(Cloudflare, then the ALB) until 20 responses in a row report the new
-version, which needs a `/version` endpoint. Mid-canary that is unlikely by
-chance (0.5^20 at 50% weight), so it means the canary reached 100%. The
+*Alternative, no GitHub App:* the gate polls the app's public URL until 20
+responses in a row report the new version (needs a `/version` endpoint). The
 cost: an aborted canary is only noticed at the timeout (about 15 minutes),
 not when Argo CD marks it Degraded.
 
@@ -104,34 +100,28 @@ the version being left, and commits `rollback(prod): checkout-api 1.3.2@sha256:â
   per environment.
 - **Why "older than the current one":** after rolling back from 1.5.0 to 1.4.0,
   a second rollback must go to 1.3.x, not forward to 1.5.0.
-- **`rollbackWindow: {revisions: 3}`** on the Rollout: Argo Rollouts'
-  default re-runs every canary step and analysis when an older version is
-  re-applied ([docs](https://argoproj.github.io/argo-rollouts/features/rollback/)).
-  Inside the window, going back skips them. A version that already passed its
-  canary doesn't need another 4 minutes of checks to be restored.
+- **`rollbackWindow: {revisions: 3}`** on the Rollout: a recent version that
+  already passed its canary is restored without re-running the steps
+  ([docs](https://argoproj.github.io/argo-rollouts/features/rollback/)).
 
 ## Argo CD: self-managed, one per cluster
 
 The Helm chart (`argo-cd` 10.20.14, Argo CD v3.6.7) is installed once per
 cluster, then manages itself from Git (`clusters/<env>/addons.yaml`, with
 `ServerSideApply=true`, which Argo CD's docs say you "must enable" when
-managing Argo CD with Argo CD). One instance per cluster keeps staging and
-prod as separate as their accounts: nothing in staging holds credentials to
-prod.
+managing Argo CD with Argo CD).
 
-**EKS managed Argo CD capability, rejected:**
-- AWS Identity Center is "Required for Argo CD authentication (local users
-  are not supported)"
-  ([prerequisites](https://docs.aws.amazon.com/eks/latest/userguide/create-argocd-capability.html)).
-  There is no Identity Center (AWS single sign-on) setup.
-- $0.03 per capability-hour plus $0.0015 per Application-hour
-  ([pricing](https://aws.amazon.com/eks/pricing/), US East example rates):
-  with 8 Applications per cluster, about $30/month per cluster.
-- The AWS pages I read don't say which Argo CD version runs or how to pin it,
-  so the version would not be in Git.
+- **One per cluster, not a central instance:** README Key Decision 3.
+- **Self-managed, not the EKS managed Argo CD capability:** Argo CD is then
+  an add-on like the others: its version is pinned in Git and upgrades go to
+  staging first. The managed capability would remove the upgrade and patching
+  work, but it needs AWS Identity Center (AWS single sign-on) for sign-in
+  ([prerequisites](https://docs.aws.amazon.com/eks/latest/userguide/create-argocd-capability.html))
+  and costs about $30/month per cluster here
+  ([pricing](https://aws.amazon.com/eks/pricing/)).
 
-*Tradeoff of self-managed:* the team upgrades and patches Argo CD, and it
-runs on the cluster's own nodes.
+*Tradeoff:* the team upgrades and patches Argo CD, and it runs on the
+cluster's own nodes.
 
 ### Layout and sync waves
 
@@ -152,12 +142,14 @@ of them (secrets, nodes, the ALB controller, the Rollout definition). The
 same three-layer split is used by the GitOps Bridge reference
 ([gitops-bridge-dev/kubecon-2024-eu-argocon](https://github.com/gitops-bridge-dev/kubecon-2024-eu-argocon)).
 
-Waves only wait for health if Argo CD can compute it for Applications:
-"The health assessment of `argoproj.io/Application` CRD has been removed in
-argocd 1.8 â€¦ You might need to restore it if you are using app-of-apps
-pattern and orchestrating synchronization using sync waves"
+*Design choice:* the waves cover only the major dependencies. Every
+Application syncs automatically and most retry, so fewer waves would still
+converge, with errors during the first sync. More waves (one per add-on)
+would give a stricter order, but a slower bootstrap.
+
+Argo CD needs a health check for Applications to make waves wait;
+`gitops/addons/argocd-values.yaml` restores it with the documented script
 ([health docs](https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/health/)).
-`gitops/addons/argocd-values.yaml` restores it with the documented script.
 
 **Projects:** `platform` may create cluster-wide resources (CRDs, cluster
 roles), in four system namespaces. `apps` may deploy only this repository to
@@ -177,14 +169,10 @@ calls app-of-apps "an admin-only tool"
   while three stable pods stay up, so the canary costs one extra pod for a
   few minutes. Splitting by pod count would make 10% impossible below 10
   replicas.
-- **Ping-pong Services.** The ALB needs one Service per version. The Load
-  Balancer Controller's readiness gates (a pod counts as ready only once its
-  ALB target is healthy) are injected only at pod creation, and Rollouts'
-  docs warn that changing a Service's selector defeats them. "The Ping-Pong
-  feature helps address this challenge" by swapping the two Services' roles
-  instead ([Rollouts ALB docs](https://argoproj.github.io/argo-rollouts/features/traffic-management/alb/)).
-  With ALB plus ping-pong, Rollouts v1.11.0 requires `rootService`: the name
-  the Ingress backend and the weights annotation share.
+- **Ping-pong Services.** The ALB needs one Service per version. Swapping the
+  two Services' roles, instead of changing their selectors, keeps the ALB's
+  readiness checks working, as Rollouts' docs recommend
+  ([Rollouts ALB docs](https://argoproj.github.io/argo-rollouts/features/traffic-management/alb/)).
 - **The check is a stand-in.** The AnalysisTemplate calls `/healthz` on both
   Services 4 times, 30 s apart, and any non-`ok` answer aborts. It proves the
   new pods answer, not that real traffic through Cloudflare and the ALB is
@@ -211,7 +199,7 @@ versions.
 [`platform/<env>/karpenter.yaml`](../gitops/platform/staging/karpenter.yaml):
 arm64 only (README Key Decision 4), node image pinned (`al2023@v20261220`,
 the system nodes' release), nodes replaced at least every 30 days. Staging
-allows Spot, prod is on-demand only (README Key Decision 11).
+allows Spot, prod is on-demand only (README Lesser decisions).
 
 ## Verification
 
@@ -241,9 +229,7 @@ shorter analysis):
 | Re-apply the previous version after an abort | back to stable in seconds, no steps |
 | Re-apply an older version inside / outside `rollbackWindow` | steps skipped / full canary |
 
-The window is counted in ReplicaSets created since the target, so "3
-revisions" is roughly the last 3 releases. Not tested: the ALB, ping-pong,
-readiness gates and Argo CD.
+Not tested: the ALB, ping-pong, readiness gates and Argo CD.
 
 ## Demo and stubs
 

@@ -29,7 +29,7 @@ in development can be a reason to choose another autoscaler.
 | Layer | prod | staging | Why |
 |---|---|---|---|
 | System node group (Terraform) | 3× `m7g.large`, on-demand | 2× `t4g.large`, on-demand | Runs Karpenter, Argo CD and the controllers. Fixed size: nothing scales it |
-| Karpenter NodePool ([prod](gitops/platform/prod/karpenter.yaml), [staging](gitops/platform/staging/karpenter.yaml)) | Graviton `c`/`m`/`r`, on-demand | Same, Spot allowed | Spot is up to 90% cheaper, but reclaimed with 2 minutes' notice (README Key Decision 11) |
+| Karpenter NodePool ([prod](gitops/platform/prod/karpenter.yaml), [staging](gitops/platform/staging/karpenter.yaml)) | Graviton `c`/`m`/`r`, on-demand | Same, Spot allowed | Spot is up to 90% cheaper, but reclaimed with 2 minutes' notice (README Lesser decisions) |
 | Hard cap (`limits.cpu`) | 64 vCPU | 16 vCPU | Stops a runaway scale-out within minutes. The budget alert below is hours slower |
 | Scale-in | Consolidate empty or under-used nodes after 5 min; replace every node within 30 days | Same | Pay only for what pods request; no node runs longer than 30 days |
 | checkout-api | 3 pods | 2 pods | At most 1 down at a time during node changes ([PodDisruptionBudget](gitops/apps/checkout-api/base/pdb.yaml)); spread across zones |
