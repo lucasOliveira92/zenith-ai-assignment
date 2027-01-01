@@ -6,6 +6,22 @@ This README is the short version: commands, bootstrap order, stubs and key
 decisions. The detailed reasoning, sources, costs and tradeoffs are in `docs/`
 and in the Part 5–6 files at the root.
 
+## AI usage
+
+I used AI (Claude) throughout. Checks are cheap to run, so I relied on them
+heavily, even where they may look like overkill: validate, plan, module tests,
+Trivy, kubeconform, actionlint, promtool, and a read-only plan against a real
+AWS account. My part was checking claims against vendor docs, making the
+critical decisions and reviewing security, not trusting small details. A final
+pass cleaned up AI-drafted wording (commits marked "AI cleanup").
+
+I put most of my time into the big picture (architecture, decisions,
+security) and less into reviewing every small detail. That kept the work
+within a realistic time budget while still giving the exercise my best
+effort. In a real project, I would review AI-written work more thoroughly.
+
+## Contents
+
 | Path | What |
 |---|---|
 | `modules/` | Reusable modules (thin wrappers around pinned community modules) |
