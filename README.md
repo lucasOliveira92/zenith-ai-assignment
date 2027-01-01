@@ -3,7 +3,8 @@
 Platform for Zenith AI's multi-tenant checkout: AWS + Cloudflare.
 
 This README is the short version: commands, bootstrap order, stubs and key
-decisions. The reasoning, sources, costs and tradeoffs are in `docs/`.
+decisions. The detailed reasoning, sources, costs and tradeoffs are in `docs/`
+and in the Part 5–6 files at the root.
 
 | Path | What |
 |---|---|
