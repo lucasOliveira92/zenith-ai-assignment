@@ -134,5 +134,7 @@ jobs:
           docker push "$ECR_REGISTRY/$ECR_REPO:$IMAGE_TAG"
 ```
 
-Actions are pinned to full commit SHAs (release tag in the comment). The full
+Checked with actionlint 1.7.12 (the section wrapped in a minimal workflow
+with `on: push`): no findings. Actions are pinned to full commit SHAs
+(release tag in the comment). The full
 workflow, with semver tags and tests, is Part 4's `.github/workflows/ci.yml`.
