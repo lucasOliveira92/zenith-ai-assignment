@@ -67,6 +67,10 @@ stated on the pages above.
 short-lived AWS credentials to push images to ECR. No access keys are stored
 in GitHub.
 
+This is the brief's deploy role. It is the only AWS access CI needs: deploys
+write to Git and Argo CD applies them from inside the cluster (Part 4), so no
+CI job touches the clusters.
+
 | Setting | Value | Why |
 |---|---|---|
 | OIDC provider | `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`, in the shared account | Values from [GitHub's AWS guide](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws). IAM requires a unique provider URL per account, and the provider must be in the same account as the role ([IAM OIDC providers](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html)). |

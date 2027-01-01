@@ -153,9 +153,9 @@ Bootstrap order:
 
 1. A merge to `main` builds, tests and scans the image
    ([ci.yml](.github/workflows/ci.yml)).
-2. CI assumes the CI push role (`terraform output ci_role_arn` in
-   `envs/shared`) through GitHub OIDC: no stored AWS keys. Only `main` and
-   `v*` tags can assume it.
+2. CI assumes the CI push role, the brief's deploy role (`terraform output
+   ci_role_arn` in `envs/shared`), through GitHub OIDC: no stored AWS keys.
+   Only `main` and `v*` tags can assume it.
 3. It pushes `sha-<7>` to the shared ECR (`ecr_repository_urls`). Tags are
    immutable: a tag always means one image. Never `latest`.
 4. A `v1.4.0` tag names that same image `1.4.0`. After an approval, CI commits
@@ -192,6 +192,7 @@ Details, how to run the pipeline as a demo, and screenshots of the demo runs:
 | Sentry | [dashboards.md](dashboards.md) | Design only, no SDK or project | Add the SDK; set the DSN |
 | Budget alert email | `envs/*/terraform.tfvars` | `platform-alerts@zenith.example` | A real team address |
 | Prod pause switch | repository variable | `PROD_DEPLOYS_PAUSED` unset (deploys open) | Set to `true` to pause prod deploys ([COST_NOTES.md](COST_NOTES.md)) |
+| Staging URL | – | None: nothing is applied, so there is no running environment | Apply `envs/staging` and bootstrap it |
 
 Part 1's harness has its own stubs, listed in
 [examples/assets/README.md](examples/assets/README.md).
