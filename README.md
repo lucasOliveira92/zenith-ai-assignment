@@ -167,7 +167,8 @@ Bootstrap order:
    granted to those two accounts only), so what was tested in staging is what
    runs in prod.
 
-Details, and how to run the pipeline as a demo: [Part 4](docs/part-4-gitops.md).
+Details, how to run the pipeline as a demo, and screenshots of the demo runs:
+[Part 4](docs/part-4-gitops.md#demo-and-stubs).
 
 ## Stubs
 

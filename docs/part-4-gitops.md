@@ -259,6 +259,23 @@ gh variable set HEALTH_GATE_STUB --body pass
 A fork needs environments `staging` and `prod` with a required reviewer, and
 the two repository variables.
 
+The two runs, with the health gate stubbed:
+
+- [v0.1.0](https://github.com/lucasOliveira92/zenith-ai-assignment/actions/runs/52792544063):
+  approved and gated through staging and prod.
+
+  ![v0.1.0 run: all jobs green, staging and prod approved](../screenshots/pipeline_succeed_stub.png)
+
+- [v0.2.0](https://github.com/lucasOliveira92/zenith-ai-assignment/actions/runs/52799738634):
+  the staging gate fails, prod never starts.
+
+  ![v0.2.0 run: gate-staging failed, prod skipped](../screenshots/pipeline_failing_stub.png)
+
+  The rollback is the last step of the gate job, so the job stays red:
+  staging goes back to 0.1.0's digest (commit `9cb319f` on `pipeline-demo`).
+
+  ![gate-staging job: health gate failed, Roll back succeeded](../screenshots/rollback_failing_stub.png)
+
 **Stubbed in `ci.yml`** (each prints what it would do; the real commands are
 commented under it): AWS sign-in and the ECR push (`build`), the ECR retag and
 digest lookup (`release`, which uses a stand-in digest derived from the
