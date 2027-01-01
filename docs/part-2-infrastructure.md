@@ -369,7 +369,7 @@ AWS Load Balancer Controller creates from the Ingress.
 
 | Setting | Value | Why |
 |---|---|---|
-| Zones | One per env | Staging and prod are isolated, and "no WAF in staging" is built into the setup rather than an exclusion rule. A subdomain as its own zone is an Enterprise feature ([subdomain setup](https://developers.cloudflare.com/dns/zone-setups/subdomain-setup/)); chosen for readable names. |
+| Zones | One per env | Staging and prod are isolated, and the brief's "no WAF in staging" is built into the setup rather than an exclusion rule. A subdomain as its own zone is an Enterprise feature ([subdomain setup](https://developers.cloudflare.com/dns/zone-setups/subdomain-setup/)); chosen for readable names. |
 | WAF | Prod only: Cloudflare Managed and OWASP Core rulesets, Cloudflare's default actions, on every request (`expression = "true"`) | The brief sets no rule requirements, so sensible defaults. Each rule has a `ref` so rule IDs stay stable ([rule ID changes](https://developers.cloudflare.com/terraform/troubleshooting/rule-id-changes/)). |
 | Merchant hostnames | Cloudflare for SaaS custom hostname, `custom_origin_server = alb.<zone>`, certificate `method = "txt"`, `type = "dv"` | With a custom origin, Cloudflare connects to the ALB with the origin's name as SNI; with the fallback origin it would send the merchant's hostname ([connection details](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/reference/connection-details/)), which the ALB's certificate can't match. TXT validation lets the certificate be issued before the merchant moves traffic ([validation](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/security/certificate-management/issue-and-validate/validate-certificates/)). The fallback origin (`alb.<zone>`) exists because Cloudflare for SaaS requires one. |
 | Edge TLS | `ssl = strict`, `always_use_https = on`, `min_tls_version = 1.2` | Full (strict) verifies the ALB certificate. It connects to the origin over HTTP for HTTP requests ([Full strict](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)), so the edge redirect is what keeps plain HTTP from reaching the ALB. |
@@ -377,13 +377,11 @@ AWS Load Balancer Controller creates from the Ingress.
 | ALB security group | Inbound 443 from Cloudflare's 15 IPv4 ranges only; outbound only to the VPC on 8080 | The ALB can't be reached directly from the internet. Ranges pinned from [cloudflare.com/ips-v4](https://www.cloudflare.com/ips-v4) (retrieved 2026-12-28) and refreshed by hand when Cloudflare changes them. |
 | Tenant validation | The app's job | One catch-all Ingress rule with no host; the app identifies the merchant from the `Host` header and rejects unknown hostnames. |
 
-**No WAF in staging.** Required by the brief. Design assumptions: staging
-has no real merchant traffic and holds no real merchant data. Without a WAF,
-test traffic (including security tests) isn't blocked or altered by WAF
-rules. The risk: staging is reachable through Cloudflare without WAF
-filtering, so an exploitable bug in a build under test is exposed until it
-reaches prod, and WAF false positives are only seen in prod. Its ALB still
-accepts Cloudflare traffic only.
+**No WAF in staging.** Set by the brief. The risk: staging is reachable
+through Cloudflare without WAF filtering, so an exploitable bug in a build
+under test is exposed until it reaches prod, and WAF false positives are only
+seen in prod. What limits it: staging's ALB accepts Cloudflare traffic only,
+and staging holds no real merchant traffic or data (design assumption).
 
 **Ingress (HTTPS only).** Input for Part 4, where ArgoCD deploys it; the
 certificate ARN and security group ID come from `terraform output` per env.

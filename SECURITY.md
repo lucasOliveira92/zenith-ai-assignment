@@ -12,7 +12,7 @@ lives and what checks it. Reasons and sources are in the linked docs.
 | **Secrets in AWS Secrets Manager, none in Git** | External Secrets copies `zenith-<env>/*` from Secrets Manager into the cluster; only its role can read them. `terraform.tfvars` holds non-secret settings only. The Cloudflare token comes from `CLOUDFLARE_API_TOKEN`. The database uses IAM authentication, so there is no password to store | `.gitignore` ignores every other `*.tfvars`; otherwise not automated |
 | **Trivy fails on HIGH/CRITICAL** | CI scans the image before it is pushed (`trivy image --exit-code 1 --severity HIGH,CRITICAL`, [ci.yml](.github/workflows/ci.yml)). The README checks also scan each environment's Terraform and the GitOps manifests, including the Rollout's pod spec converted to a Deployment, because Trivy skips Rollouts | CI; [README checks](README.md#checks) |
 | **HTTPS everywhere** | Cloudflare: Full (strict), Always Use HTTPS, TLS 1.2 minimum. ALB: HTTPS listener only, TLS 1.2/1.3 policy, reachable only from Cloudflare's IP ranges ([edge](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress)). Assets bucket: requests without TLS 1.2 or later are denied. Inside the cluster, traffic is plain HTTP (see accepted risks) | `modules/edge` and `modules/assets` tests |
-| **Cloudflare WAF in prod** | Cloudflare Managed and OWASP Core rulesets on every request in prod; none in staging (reason and risk in [Part 2](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress)) | `modules/edge` tests |
+| **Cloudflare WAF in prod** | Cloudflare Managed and OWASP Core rulesets on every request in prod; none in staging, as the brief requires (risk in [Part 2](docs/part-2-infrastructure.md#cloudflare-edge-and-ingress)) | `modules/edge` tests |
 
 ## Other controls
 
@@ -39,5 +39,5 @@ lives and what checks it. Reasons and sources are in the linked docs.
 | Trivy suppressions: `AWS-0030`, `AWS-0033` (ECR), `AWS-0098` (database secret, staging and prod), `AWS-0104` (node outbound traffic), `AWS-0342` (Karpenter `iam:PassRole`) | Each has its reason above the resource and in [Part 2](docs/part-2-infrastructure.md). Suppressions are by rule ID: an unrelated new finding on the same resource still fails |
 | Node outbound traffic is open (`AWS-0104`) | Security groups can't filter by domain; restricting it needs VPC endpoints, mirrored images and an egress filter, a separate project with its own cost |
 | Traffic inside the cluster is HTTP: ALB to pods, canary checks, metrics | TLS ends at the ALB; from outside the cluster, only the ALB can reach the pods. Mutual TLS between services (for example a service mesh) is the step up |
-| No WAF in staging | Brief requirement; staging holds no real merchant traffic or data (design assumption) |
+| No WAF in staging | Set by the brief, not a design choice. Limited by: staging holds no real merchant traffic or data (design assumption), and its ALB accepts Cloudflare traffic only |
 | Some broad IAM statements aren't flagged by Trivy (`ecr:*`, list actions on `*`) | Trivy 0.77.0 missed them in testing; module tests guard the CI role's permissions instead |
