@@ -92,13 +92,13 @@ from known values, so both policies render in the plan and are tested.
 `AWS-0345`), but in my runs it did not flag `ecr:*` or `Resource = "*"` on
 the ECR actions. The tests are the guard here.
 
-**Tests** (`modules/github-oidc/tests/github_oidc.tftest.hcl`, 5 plan-only runs):
+**Tests** (`modules/github-oidc/tests/github_oidc.tftest.hcl`, 6 plan-only runs):
 
 | Run | Guards against |
 |---|---|
 | `trust_is_pinned_to_repo_and_refs` | `sub` widened beyond this repo's `main` and `v*` tags; wrong `aud`; wrong provider |
 | `push_policy_is_least_privilege` | Extra actions (pull, delete, wildcards); `Resource = "*"` outside the login statement |
-| `rejects_*` (3 runs) | Empty refs, a `pull_request` subject, a malformed repository name |
+| `rejects_*` (4 runs) | Empty refs, a `pull_request` subject, a malformed repository name, the old `owner/name` subject format |
 
 Checked by reintroducing `ecr:*` and `sub = repo:*`: the matching runs fail.
 
