@@ -5,24 +5,22 @@
 | | Karpenter (chosen) | Cluster Autoscaler |
 |---|---|---|
 | How it adds nodes | Launches the instance that fits the pending pods, from a list of allowed types | Raises the desired size of an Auto Scaling group |
-| Instance choice | Any allowed type, size and Spot or on-demand, from one NodePool | Fixed per node group: "Each Node in a Node Group has identical scheduling properties" |
+| Instance choice | Any allowed type, size and Spot or on-demand, from one NodePool | Fixed per node group: every node in a group has the same shape |
 | Scale-in | Consolidation: removes or replaces under-used nodes | Removes nodes under a utilization threshold (default 0.5) |
-| Versioning | "not as tightly coupled to Kubernetes versions" | Must match the cluster version |
+| Versioning | Loosely tied to Kubernetes versions | Must match the cluster version |
 
 Sources: AWS EKS best practices for
 [Karpenter](https://docs.aws.amazon.com/eks/latest/best-practices/karpenter.html)
 and [Cluster Autoscaler](https://docs.aws.amazon.com/eks/latest/best-practices/cas.html).
 
 **Why, for checkout:** merchants' sales and launches make traffic spiky
-(design assumption), and AWS says Karpenter "is best used for clusters with
-workloads that encounter periods of high, spiky demand"; node groups suit
-"workloads that tend to be more static". One NodePool covers every allowed
-Graviton size, where Cluster Autoscaler would need a node group per shape.
+(design assumption). Karpenter handles spiky demand better than fixed node
+groups, and one NodePool covers every allowed Graviton size, where Cluster
+Autoscaler would need a node group per shape.
 
-*Tradeoff:* Karpenter can't run on the nodes it manages ("Do not run
-Karpenter on a node that is managed by Karpenter"), so a small fixed node
-group stays. AWS calls Karpenter "a relatively new project": features still
-in development can be a reason to choose another autoscaler.
+*Tradeoff:* Karpenter can't run on the nodes it manages, so a small fixed
+node group stays. It is also younger than Cluster Autoscaler, with some
+features still in development.
 
 ## Node autoscaling policy
 
@@ -45,7 +43,7 @@ The brief fixes Cloudflare; the comparison is what it costs.
 | | Cloudflare (chosen) | CloudFront |
 |---|---|---|
 | Merchant domains | Cloudflare for SaaS: 100 custom hostnames included, $0.10 each after, on Free, Pro and Business ([plans](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/)) | Multi-tenant distributions: one distribution tenant per domain, each with its own certificate ([docs](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/distribution-config-options.html)) |
-| Traffic from the ALB to the edge | Billed by AWS: "standard AWS data transfer charges, in addition to any ELB charges" ([ELB pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)) | "automatically waived when serving traffic through CloudFront" ([CloudFront pricing](https://aws.amazon.com/cloudfront/pricing/)) |
+| Traffic from the ALB to the edge | Billed as AWS data transfer on top of the load balancer charges ([ELB pricing](https://aws.amazon.com/elasticloadbalancing/pricing/)) | Waived when served through CloudFront ([CloudFront pricing](https://aws.amazon.com/cloudfront/pricing/)) |
 | WAF, DNS, TLS | One provider, one zone per environment | Three AWS services: AWS WAF, Route 53, ACM |
 
 *Tradeoff:* every Cloudflare cache miss leaves AWS as billed data transfer, so
@@ -76,10 +74,10 @@ daily cost budget per account, emailing `platform-alerts@zenith.example`
 | staging | $20/day | About $10/day: control plane, 2 system nodes, 3 NAT gateways |
 | shared | $5/day | Cents: image storage |
 
-- AWS Budgets data is "updated up to three times a day", so the email can
-  arrive hours after the spend; the NodePool cap above is the fast limit.
-- Actual spend, not forecast: forecasts need "approximately 5 weeks of usage
-  data". At most one email per day ("once per budget, per budget period").
+- Budgets data updates up to three times a day, so the email can arrive
+  hours after the spend; the NodePool cap above is the fast limit.
+- Actual spend, not forecast: forecasts need about 5 weeks of usage data. At
+  most one email per budget per day.
 - Budgets and their alerts are free
   ([pricing](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)).
 - Email, not SNS: a person acts on it (below). Routing it to Alertmanager or
@@ -89,8 +87,8 @@ daily cost budget per account, emailing `platform-alerts@zenith.example`
 `PROD_DEPLOYS_PAUSED=true`. The `prod-pause-check` job in
 [`ci.yml`](.github/workflows/ci.yml) then fails before the prod approval is
 offered. Staging still deploys, and rollback is never paused. To resume,
-unset it and re-run the failed jobs. GitHub's docs don't say whether a re-run
-reads the variable's new value; not tested.
+unset it and re-run the failed jobs. *Not tested:* whether re-running picks
+up the variable's new value.
 
 ## Image retention
 
