@@ -23,12 +23,9 @@ the error is the same for all three (reproduced with Docker 29.10.2):
 
 | Likely reason | Workspace | `docker build … .` |
 |---|---|---|
-| No `actions/checkout` step: the runner's workspace is empty. The action "checks-out your repository under `$GITHUB_WORKSPACE`, so your workflow can access it" ([actions/checkout](https://github.com/actions/checkout)). | empty | `open Dockerfile: no such file or directory` |
+| No [`actions/checkout`](https://github.com/actions/checkout) step: the runner's workspace is empty | empty | `open Dockerfile: no such file or directory` |
 | Wrong context or working directory (Dockerfile in a subdirectory, a step's `working-directory`, or checkout `path:`) | `app/Dockerfile`, build run from the root | same |
 | No Dockerfile committed | `app/main.py` only | same |
-
-Docker 29 prefixes the message with `failed to build:`; the rest matches the
-brief.
 
 **Fix:** check out the repository first, and name the Dockerfile and context
 explicitly (`-f app/Dockerfile app`) instead of relying on `.`. The
@@ -40,14 +37,11 @@ directory; if those are right, the Dockerfile is not in the repository.
 
 ## Consequence: Trivy finds no image
 
-Trivy looks "in the local Docker Engine, then Containerd, Podman, and
-finally container registry"
-([Trivy](https://trivy.dev/latest/docs/target/container_image/)). The build
-produced no image and none was ever pushed, so no source has it.
-Reproduced with Trivy 0.77.0 against the tag that was never built: exit 1,
-`FATAL … No such image` (the wording differs from the brief's Trivy
-version; the failure is the same). After a successful build, the same
-command finds the image and exits 0. No change to the Trivy step is needed.
+Trivy looks for the image locally, then in the registry
+([Trivy](https://trivy.dev/latest/docs/target/container_image/)). The image
+was never built or pushed, so it isn't found. Reproduced with Trivy 0.77.0
+(exit 1); after a successful build, the same command passes. No change to the
+Trivy step is needed.
 
 ## Root cause 2: expired AWS credentials
 
@@ -62,9 +56,8 @@ secret, or credentials requested early in a job that outlived them.
 
 **Fix:** GitHub OIDC. The job requests new credentials for the CI role
 (`ci_role_arn`, `envs/shared`) on every run, right before they are used; no
-AWS keys are stored. "OIDC is recommended because it provides temporary
-credentials"; the session lasts 1 hour by default
-([configure-aws-credentials](https://github.com/aws-actions/configure-aws-credentials)).
+AWS keys are stored. The credentials are short-lived (1 hour by default,
+[configure-aws-credentials](https://github.com/aws-actions/configure-aws-credentials)).
 The login itself moves to AWS's
 [`amazon-ecr-login`](https://github.com/aws-actions/amazon-ecr-login), which
 masks the password in logs and outputs the registry URL. The CI role already
